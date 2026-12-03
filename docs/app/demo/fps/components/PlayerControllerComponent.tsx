@@ -13,14 +13,12 @@ function PlayerPresentation({
   match,
   runtime,
   input,
-  playing,
   aimFov,
   fovResponse,
 }: {
   match: Match;
   runtime: ClientSession;
   input: React.RefObject<Command>;
-  playing: boolean;
   aimFov: number;
   fovResponse: number;
 }) {

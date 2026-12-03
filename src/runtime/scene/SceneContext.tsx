@@ -169,7 +169,7 @@ export const RuntimeNodeIdPrefixContext = createContext("");
 /** Optional presentation state supplied by a host such as the editor. IDs are scene-scoped. */
 export interface NodeSelection {
     subscribe(listener: () => void): () => void;
-    getSelectedId(): string | null;
+    isSelected(id: string): boolean;
 }
 export const NodeSelectionContext = createContext<NodeSelection | null>(null);
 const noSelectionSubscribe = () => () => {};
@@ -178,7 +178,7 @@ export function useNodeSelected(id: string, enabled: boolean) {
     const selection = useContext(NodeSelectionContext);
     return useSyncExternalStore(
         enabled && selection ? selection.subscribe : noSelectionSubscribe,
-        enabled && selection ? () => selection.getSelectedId() === id : notSelected,
+        enabled && selection ? () => selection.isSelected(id) : notSelected,
         notSelected,
     );
 }

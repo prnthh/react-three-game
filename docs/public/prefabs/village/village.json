@@ -1829,6 +1829,30 @@
                     }
                   }
                 }
+              },
+              {
+                "id": "orchard-store-road-bounce",
+                "name": "Cart road bounce",
+                "components": {
+                  "transform": {
+                    "type": "Transform",
+                    "properties": {
+                      "position": [
+                        1.35,
+                        0.12,
+                        1.45
+                      ]
+                    }
+                  },
+                  "light": {
+                    "type": "PointLight",
+                    "properties": {
+                      "color": "#ffd4a2",
+                      "intensity": 5.5,
+                      "distance": 5
+                    }
+                  }
+                }
               }
             ]
           },

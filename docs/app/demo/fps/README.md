@@ -1,6 +1,6 @@
 # Relay Yard
 
-Open `/demo/fps`. A playable, original 4v4 team-deathmatch blockout: you and three Remilio bots against four Milady bots. First to 40 kills or the highest score after five minutes wins. Death respawns you after three seconds; firing cancels spawn protection.
+Open `/demo/fps`. A playable, original 4v4 team-deathmatch blockout: you and three Remilio bots against four Milady bots. First to 40 kills or the highest score after five minutes wins. After the death replay, press F to respawn. Firing cancels spawn protection.
 
 WASD moves, mouse looks, left button fires, right button aims, Shift sprints, Space jumps, hold C crouches, G throws a grenade, R reloads, and Escape pauses. Requires WebGPU. Touch controls use the left 40% of the screen for a floating movement joystick and the right side for drag look, with bottom-right action buttons. Pushing the joystick near its edge engages sprint, with a small release threshold to prevent flicker. The pause icon sits at the top center. Fire, aim and crouch are held; jump, reload and grenade are single presses. Release/cancel or pause clears held controls. Desktop uses mouse capture when available and automatically falls back to drag look when capture is unavailable.
 
@@ -24,7 +24,7 @@ session.ts           # Client sessions, local loopback and replay
 
 The authority assigns controllers and owns gameplay outcomes. Humans and bots
 produce the same command shape, and match rules resolve the results. Actor order and random-number consumption affect
-determinism. Static map collision uses Box3D through `shared/physics.ts`.
+determinism. Static map collision uses the same Box3D capsule solver as parkour through `react-three-game/physics`. A Node process and the browser can each call `new ColliderWorld(compilePrefabColliders(prefab))` on the same prefab JSON. Dispose the world when unloading the map.
 
 `map.json` owns scenery, collision and spawn markers; `gameplay.json` owns
 manager/player bindings and actor slots. `scene.ts` composes them while preserving
@@ -45,7 +45,9 @@ scoped node ID and project snapshots onto their nodes. Bindings control their co
 its authored Camera and held equipment follow as children.
 
 The local host advances from render time at 60 Hz and pauses with the menu.
-`LocalSession` runs the authority in the browser process.
+`LocalSession` runs the authority in the browser process. Its `PredictedSession` client also accepts a transport that returns the latest available authority snapshot. Each input represents one fixed tick and carries a sequence number. While acknowledgements are in flight, the client advances the local actor with the shared movement rules. Each newer snapshot restores authority state, discards acknowledged inputs and reapplies outstanding movement. A death or respawn clears prediction history. Prediction retains up to 120 inputs. After a longer outage it resumes once the authority covers the missing history.
+
+Recordings and killcams use the authority frame sink. Playback reads those frames directly, including corrected movement and gameplay events.
 
 ## Assets
 
@@ -56,7 +58,7 @@ Pockit characters come from the existing local Pockit projects, corresponding to
 - `relay-carbine.glb`: original decorative game model created with Blender MCP. Editable source is `docs/public/models/fps/relay-carbine.blend`.
 - `relay-grenade.glb`: original Blender-authored grenade, shared by held and thrown views. Editable source is `docs/public/models/fps/relay-grenade.blend`.
 
-The containers, workbenches, communications cabinets, and antenna use Blender-authored GLBs (`relay-container`, `relay-cargo`, `relay-desk`, `relay-equipment`, `relay-antenna-mast`, `relay-antenna-dish`). Their editable asset scenes are in `docs/public/models/fps/relay-environment.blend`. Map nodes use `Model` for visuals and independent `MeshCollider` components imported from the GLBs’ `_convcolonly` proxy meshes. After exporting assets, run `npm run build && node scripts/import-fps-colliders.mjs` from the repository root; `--check` verifies the map is current. The authority consumes serialized map collision data.
+The containers, workbenches, communications cabinets, and antenna use Blender-authored GLBs (`relay-container`, `relay-cargo`, `relay-desk`, `relay-equipment`, `relay-antenna-mast`, `relay-antenna-dish`). Their editable asset scenes are in `docs/public/models/fps/relay-environment.blend`. Map nodes use `Model` for visuals and independent `MeshCollider` components imported from the GLBs’ `_convcolonly` proxy meshes. After exporting assets, run `npm run build && node scripts/import-fps-colliders.mjs` from the repository root; `--check` verifies the map is current. The authority consumes serialized map collision data. `BoxCollider` and `MeshCollider` define solidity. The optional `FPSSurface` component controls impact material and radar visibility for every collider on its node. Concrete and visible are the defaults.
 
 The map uses simple PBR surfaces and locally generated gunshot audio.
 
@@ -71,7 +73,7 @@ map for the authority to load as collision data.
 
 Locomotion phase and foot-contact counters advance at authority ticks and are copied into each actor snapshot, including the unseen first-person body. Both footstep events and visible poses read that saved timing. Contact markers are sampled from the shipped walk/run foot plants; retargeted Milady preserves their phase. Normal movement uses walk (4.6 m/s reference), sprint uses run (7 m/s), with threshold hysteresis and preserved phase between gaits. Playback scales with actual movement speed each authority tick, with independent mixers and crossfades between idle, walk and run. `animation.ts` adapts world-space bone rotations between the different bind poses while preserving target limb lengths. Clips are cached per model; horizontal root motion is removed so the simulation retains control of movement. Pausing freezes animation playback.
 
-External action animations live in `/models/fps/animations/`: `crouch.fbx`, `crouch-aim.fbx`, `throw.fbx`, and `death.fbx` supply full-body actions. They load through FBXLoader and stay separate from both GLBs. Native Remilio tracks bind directly; Milady retargeting preserves authored vertical displacement to align crouching and dying with the ground. Death plays once over 2.7 seconds, then holds until the existing 3-second respawn. Moving crouch retains the crouch idle pose.
+External action animations live in `/models/fps/animations/`: `crouch.fbx`, `crouch-aim.fbx`, `throw.fbx`, and `death.fbx` supply full-body actions. They load through FBXLoader and stay separate from both GLBs. Native Remilio tracks bind directly; Milady retargeting preserves authored vertical displacement to align crouching and dying with the ground. Death plays once over 2.7 seconds, then holds until respawn. Moving crouch retains the crouch idle pose.
 
 Crouch/aim state and throw timers replicate in snapshots. Crouching reduces speed to 1.8 m/s and lowers camera, muzzle and hit volumes by 0.55 m. Each life supplies two grenades. G starts the 2.2-second throw; the release marker is 0.8 seconds, sampled from the hand's forward swing. Rules own projectile velocity, gravity, swept box collisions, bounce, a 2.5-second fuse, and distance-scaled blast damage within 6 m. Walls block blast damage and teammates are protected; self-damage is possible. Death cancels an unreleased throw. Bots use the same command and occasionally throw toward visible enemies when teammates are clear. Grenade/explosion views use a fixed mesh pool; sounds use the existing positional occlusion/reverb path. The first-person grenade uses a simple windup presentation.
 
@@ -121,7 +123,7 @@ Small overhead indicators identify each character’s team. Combat particle mate
 
 Snapshot schema 4 includes raw vertical aim (`pitch`), an owned gait state (walk/run/idle, cycle phase, cumulative contacts), and continuous `crouchAmount` / `aimAmount` transition progress. Playback validates the recording schema before loading frames. Positions, heading, aim stance, recoil, ammunition, health, deaths/respawn, throw timing, projectiles, shots and explosion results come from authority. Bots aim vertically at the target's current stance and share player movement/fire rules. Conflicting sprint/fire/aim/crouch intent is resolved in those rules. Remote gun pitch uses saved aim plus recoil. Live mouse sensitivity and key mapping remain client input collection; only immediate local look is predicted. Replay view ignores device input entirely. Crouch animation sampling uses saved simulation time.
 
-`MatchAuthority(seed, humanActorIds, saveFrame?)` emits an owned snapshot initially and after every authority tick when a sink is supplied. `LocalSession(seed, saveFrame?)` exposes that same optional hook. Supplying a sink enables recording; the demo killcam supplies a bounded history sink. Save the emitted frames to capture transient shots and explosions. Playback uses saved authoritative outcomes.
+`MatchAuthority(seed, humanActorIds, saveFrame?)` emits an owned snapshot initially and after every authority tick when a sink is supplied. `LocalSession(seed, saveFrame?)` exposes that same optional hook. Supplying a sink enables recording; the demo records every authority frame from tick zero through match end. Save the emitted frames to capture transient shots and explosions. Playback uses saved authoritative outcomes.
 
 ```ts
 const recording = createRecording();
@@ -131,13 +133,13 @@ const playback = new ReplaySession(JSON.parse(JSON.stringify(recording)));
 // Supply playback wherever the scene currently accepts a ClientSession.
 ```
 
-`ReplaySession` reuses scene snapshot buffers, ignores input, supports pause and sequential playback, and validates format/world/schema/contiguous ticks. It caps playback advancement to 100 ms per render to preserve the short event window after stalls. Tests compare saved outcomes tick-by-tick and check shot/footstep delivery at different render rates. The demo uses it for the automatic killcam described below. In-memory full-tick snapshots are an opt-in debugging format; production recordings should stream/compress them. Bump the world/recording version when incompatible map or presentation assets change. Gameplay results and locomotion/contact timing are authoritative. Each playback generates its cosmetic particle placement, fades and synthesized sound variation.
+`ReplaySession` reuses scene snapshot buffers, ignores input, supports pause and sequential playback, and validates format/world/schema/contiguous ticks. It caps playback advancement to 100 ms per render to preserve the short event window after stalls. Tests compare saved outcomes tick-by-tick and check shot/footstep delivery at different render rates. The demo uses it for the automatic killcam described below. The FPS demo retains snapshots for the current match and serializes them on save. Bump the world/recording version when incompatible map or presentation assets change. Gameplay results and locomotion/contact timing are authoritative. Each playback generates its cosmetic particle placement, fades and synthesized sound variation.
 
 ## Killcam
 
-The demo uses `KillcamSession`, a small presentation wrapper around `LocalSession`. A bounded 151-frame authority history supplies approximately two seconds leading up to a death. Damage records `lastKiller` for bullets and grenades, supplying the replay viewpoint. On death, the client plays saved frames from that actor's first-person view, briefly holds the lethal outcome, then returns to live state before the normal three-second respawn. Self-kills skip the killer view. Every respawn resets pending input and adopts the authored spawn facing. The live authority keeps simulating; replay input is replaced with neutral intent and queued actions are cleared when returning. Pause pauses both timelines.
+The demo uses `KillcamSession`, a small presentation wrapper around `LocalSession`. Each death replay shows up to five seconds from the full match history, ending on the lethal tick. Damage records `lastKiller` for bullets and grenades, supplying the replay viewpoint. On death, the client plays the killer’s first-person recording and holds the lethal frame. Self-kills use the player’s own view. The authority continues to advance bots and match time while the human waits for F. A new life clears held actions and restores the authored spawn facing.
 
-The viewed actor's body is hidden and their weapon, aim, ADS, recoil, HUD and positional audio become the first-person presentation. Actor 0 has a world model so the killer can see the victim. View epochs reset sound/event cursors, particle pools, surface marks and reverb tails across timeline switches. The replay banner distinguishes recorded authority state from the live respawn countdown. Headless tests verify attribution, the lethal frame, ongoing live simulation, input isolation, pause, safe return and respawn.
+The viewed actor's body is hidden and their weapon, aim, ADS, recoil, HUD and positional audio become the first-person presentation. Actor 0 has a world model so the killer can see the victim. View epochs reset sound/event cursors, particle pools, surface marks and reverb tails across timeline switches. Headless tests verify attribution, the lethal frame, ongoing live simulation, input isolation, pause, safe return and respawn.
 
 The viewed actor's full animated world body and world rifle remain in the sun's shadow pass. Their meshes use layer 1 while the first-person camera sees layer 0; the shadow camera includes both. Switching killcam viewpoints restores the previous actor's normal visibility and makes the newly viewed actor shadow-only. The world rifle supplies the weapon shadow, reusing the character rig and gameplay pose.
 
@@ -167,3 +169,9 @@ and rule constants are shared locally, separately from gameplay snapshots.
 ## Verification
 
 `docs/tests/fps.test.mjs` covers wall and friendly shot occlusion, spawn shields, ammunition, score termination, navigation through doors, collision, reload, respawn and a deterministic full bot match. Run with the existing `npm test` command.
+
+### Profile a saved session
+
+Press **Y** during a match to save the full session so far. The pause menu and match results also offer **Save full session**. After a death replay, press **F** to respawn.
+
+Open `/demo/fps?profile=1`, choose the session JSON and select **Run profile**. The browser re-simulates the saved inputs with the current build and renders from the player's viewpoint. The live overlay shows FPS and sampled CPU/GPU frame times. The end report includes average FPS, p95 frame interval, slow-frame count, and simulation timings. Use **Run again** to repeat at the same viewport size.

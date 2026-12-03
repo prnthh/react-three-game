@@ -7,6 +7,7 @@ import {
   createMatch,
   stepMatch as stepRules,
   fire,
+  applyDamage,
   idleCommand,
   blocked,
   LIMIT,
@@ -92,7 +93,7 @@ test("movement collides, reload completes, and dead players respawn", () => {
   a.respawn = 0.01;
   stepMatch(m, idleCommand());
   assert.equal(a.hp, 100);
-  assert.equal(a.z, -21);
+  assert.deepEqual([a.x, a.y, a.z], m.spawnPoints.find(point => point.team === a.team).position);
   assert.ok(a.shield > 0);
 });
 
@@ -295,9 +296,12 @@ test("FPS prefab has stable node identities, manager references and matching col
   assert.ok(characters.some(n => n.components.character.properties.actorId === 0), "victim body exists for killer-view replays");
   for (const node of characters)
     assert.equal(node.components.character.properties.manager, manager.id);
-  const collisionNodes = nodes.filter(n => Object.values(n.components ?? {}).some(c => c.type === "BoxCollider" || c.type === "MeshCollider"));
-  assert.equal(collisionNodes.length, blocks.length);
-  assert.deepEqual(new Set(collisionNodes.map(n => n.id)), new Set(blocks.map(b => b.id)));
+  const colliderIds = nodes.flatMap(node => {
+    const entries = Object.entries(node.components ?? {}).filter(([, component]) =>
+      component.type === "BoxCollider" || component.type === "MeshCollider");
+    return entries.map(([key]) => entries.length === 1 ? node.id : `${node.id}/${key}`);
+  });
+  assert.deepEqual(colliderIds.sort(), blocks.map(block => block.id).sort());
   assert.ok(!nodes.some(n => Object.values(n.components ?? {}).some(c => c.type === "FPSArena")));
 
 });
@@ -589,7 +593,7 @@ test("authoritative impacts identify surfaces and actors, replicate, and sound o
   assert.ok(heard.some(c=>c.kind==='impact' && c.material==='body' && c.local));
   const before=heard.length; cues.update(state,true,cue=>heard.push(cue)); assert.equal(heard.length,before);
   const { blocks } = await import("../app/demo/fps/fakeserver/match.ts");
-  const crate = blocks.find(block => block.kind === 'crate');
+  const crate = blocks.find(block => block.id === 'map-39-cargo');
   m.actors.forEach(actor => actor.hp = 0);
   Object.assign(a,{hp:100,cooldown:0,x:crate.p[0],y:crate.p[1]-1.5,z:crate.p[2]+crate.size[2]/2+1});
   m.tick++; fire(m,a,0,0);
@@ -639,7 +643,8 @@ test("weapon recoil is authoritative, affects shot direction, recovers and reset
   fire(m,shooter,0,0);
   const shot=m.shots[0], horizontal=Math.hypot(shot.to[0]-shot.from[0],shot.to[2]-shot.from[2]);
   assert.ok(Math.abs(Math.atan2(shot.to[1]-shot.from[1],horizontal)-.05)<1e-8,'hit ray includes authoritative recoil');
-  Object.assign(a,{hp:0,respawn:1/60,recoilPitch:.08}); authority.step();
+  Object.assign(a,{hp:0,respawn:1/60,recoilPitch:.08});
+  authority.submit(0,{sequence:10,command:{...idleCommand(),respawn:true}}); authority.step();
   assert.equal(a.recoilPitch,0,'respawn clears weapon kick');
 });
 
@@ -695,41 +700,58 @@ test("authority resolves sprint, aim, crouch and fire consistently", async () =>
   server.step(); assert.ok(a.crouching); assert.ok(a.speed > 1.8 && a.speed < 4.6);
 });
 
-test("killcam replays the authoritative killer while live simulation continues and respawns safely", async () => {
+test("killcam shows the killer's perspective and returns to the player on respawn", async t => {
   const { KillcamSession } = await import("../app/demo/fps/session.ts");
-  const session=new KillcamSession(317), input=idleCommand(); input.yaw=Math.PI; input.forward=1;
-  let ticks=0;
-  // Enter the yard so this exercises an ordinary death, not the final kill of a match.
-  while(!session.killcam && ticks++<18000) {
-    if (ticks > 240) input.forward=0;
-    session.advance(1/60,input,true);
-  }
-  assert.ok(session.killcam,'normal bot combat triggers a killcam');
-  const deathTick=session.liveState.tick, killer=session.liveState.actors[0].lastKiller;
-  assert.equal(session.viewActorId,killer); assert.notEqual(killer,0);
-  assert.equal(session.predictLook,false); assert.equal(session.viewEpoch,1);
-  assert.ok(session.state.tick < deathTick,'starts before the killing shot');
-  const replayStart=session.state.tick, liveStart=session.liveState.tick;
-  session.advance(1,input,false);
-  assert.equal(session.state.tick,replayStart); assert.equal(session.liveState.tick,liveStart);
-  const initialAmmo=session.liveState.actors[0].ammo, initialGrenades=session.liveState.actors[0].grenades;
-  Object.assign(input,{fire:true,grenade:true,forward:1,yaw:-2,pitch:1});
-  let shownDeath=false, replayTicks=0;
-  while(session.killcam && replayTicks++<240){
-    session.advance(1/60,input,true);
-    if(session.killcam){
-      assert.equal(session.liveState.actors[0].hp,0,'live respawn waits out the short replay');
-      assert.equal(session.liveState.actors[0].ammo,initialAmmo);
-      assert.equal(session.liveState.actors[0].grenades,initialGrenades);
-      if(session.state.actors[0].hp===0) shownDeath=true;
-    }
-  }
-  assert.ok(shownDeath,'replay includes the lethal outcome');
-  assert.ok(session.liveState.tick > deathTick+120,'authority kept advancing');
-  assert.equal(session.viewActorId,0); assert.equal(session.predictLook,true); assert.equal(session.viewEpoch,2);
-  assert.equal(input.fire,false); assert.equal(input.grenade,false); assert.equal(input.forward,0);
-  while(session.liveState.actors[0].hp===0 && replayTicks++<300) session.advance(1/60,input,true);
-  assert.equal(session.state.actors[0].hp,100); assert.equal(session.killcam,false);
+  const session = new KillcamSession();
+  const input = idleCommand();
+  session.advance(1 / 60, input, true);
+
+  // Deliver one attributed death through the authority, independent of bot routes and map layout.
+  const step = MatchAuthority.prototype.step;
+  const killerId = 4;
+  t.mock.method(MatchAuthority.prototype, "step", function () {
+    const player = this.state.actors[session.playerId];
+    player.shield = 0;
+    applyDamage(this.state, this.state.actors[killerId], player, player.hp);
+    step.call(this);
+  }, { times: 1 });
+  session.advance(1 / 60, input, true);
+  assert.ok(session.killcam);
+  assert.equal(session.viewActorId, killerId);
+  assert.equal(session.predictLook, false);
+  assert.ok(session.state.tick < session.liveState.tick);
+
+  const deathTick = session.liveState.tick;
+  for (let i = 0; i < 180; i++) session.advance(1 / 60, input, true);
+  assert.ok(session.awaitingRespawn);
+  assert.equal(session.viewActorId, killerId);
+  assert.equal(session.state.tick, deathTick);
+  assert.ok(session.liveState.tick > deathTick);
+  session.requestRespawn();
+  session.advance(1 / 60, input, true);
+  assert.equal(session.killcam, false);
+  assert.equal(session.viewActorId, session.playerId);
+  assert.equal(session.predictLook, true);
+});
+
+test("full session recordings replay and benchmark the same authority frames", async () => {
+  const { KillcamSession, ReplaySession } = await import("../app/demo/fps/session.ts");
+  const { BenchmarkSession, readInputTape } = await import("../app/demo/fps/benchmark.ts");
+  const session = new KillcamSession();
+  for (let i = 0; i < 60; i++) session.advance(1 / 60, idleCommand(), true);
+  const full = session.fullRecording();
+  assert.equal(full.viewActorId, session.playerId);
+  assert.equal(full.frames[0].tick, 0);
+  assert.equal(full.commands.length, full.frames.length - 1);
+  const playback = new ReplaySession(full);
+  while (!playback.finished) playback.advance(1 / 60, idleCommand(), true);
+  assert.deepEqual(playback.state, session.liveState);
+  assert.throws(() => readInputTape(JSON.stringify({ ...full, frames: full.frames.slice(1) })), /full Relay Yard session/);
+  const benchmark = new BenchmarkSession(readInputTape(JSON.stringify(full)));
+  while (!benchmark.finished) benchmark.advance(1 / 30, idleCommand(), true);
+  assert.deepEqual(benchmark.state, session.liveState);
+  session.advance(1 / 60, idleCommand(), true);
+  assert.equal(full.frames.at(-1).tick, session.liveState.tick - 1);
 });
 
 test("viewpoint switches consume old audio events and prioritize the killer's sounds", async () => {
@@ -746,21 +768,25 @@ test("viewpoint switches consume old audio events and prioritize the killer's so
 });
 
 test("authored team spawns drive initial placement and respawn, including group transforms", async () => {
-  const { mapPrefab } = await import("../app/demo/fps/scene.ts");
   const { compileSpawnPoints } = await import("../app/demo/fps/shared/map.ts");
-  const map = structuredClone(mapPrefab);
-  const group = map.root.children.find(node => node.id === "spawn-points");
-  group.components = { transform: { type: "Transform", properties: {
-    position: [2, 0, 3], rotation: [0, Math.PI / 2, 0], scale: [2, 1, 1],
-  } } };
+  const spawn = (team, x) => ({ id: team, components: {
+    spawn: { type: "FPSSpawnPoint", properties: { team } },
+    transform: { type: "Transform", properties: { position: [x, 0, 0] } },
+  } });
+  const group = { id: "spawns", children: [spawn("alpha", 1), spawn("bravo", -1)], components: {
+    transform: { type: "Transform", properties: {
+      position: [2, 0, 3], rotation: [0, Math.PI / 2, 0], scale: [2, 1, 1],
+    } },
+  } };
+  const map = { root: group };
   const points = compileSpawnPoints(map);
   const first = points[0];
-  assert.ok(Math.abs(first.position[0] - -19) < 1e-8);
-  assert.ok(Math.abs(first.position[2] - 12) < 1e-8);
-  assert.ok(Math.abs(first.yaw + Math.PI / 2) < 1e-8);
+  assert.ok(Math.abs(first.position[0] - 2) < 1e-8);
+  assert.ok(Math.abs(first.position[2] - 1) < 1e-8);
+  assert.ok(Math.abs(first.yaw - Math.PI / 2) < 1e-8);
   const match = createMatch(317, points);
   for (const actor of match.actors) {
-    const point = points.filter(p => p.team === actor.team)[actor.id % 4];
+    const point = points.find(p => p.team === actor.team);
     assert.deepEqual([actor.x, actor.y, actor.z], point.position);
     assert.equal(actor.yaw, point.yaw);
   }
@@ -973,7 +999,9 @@ test("bot intent never mutates the world and follows the same authority path as 
       const command = controllers[actor.id].command(humans.state, actor, 1 / 60);
       if (tick === 0) buffers[actor.id] = command;
       assert.equal(command, buffers[actor.id], "controllers retain their command buffers");
-      assert.equal(humans.submit(actor.id, { sequence: tick, command }), true);
+      // Request the same respawn tick that the bot timer will choose.
+      const respawn = actor.hp <= 0 && actor.respawn <= 1 / 60;
+      assert.equal(humans.submit(actor.id, { sequence: tick, command: { ...command, respawn } }), true);
     }
     assert.deepEqual(humans.state, before, "controllers only produce input");
     bots.step(); humans.step();
@@ -982,7 +1010,7 @@ test("bot intent never mutates the world and follows the same authority path as 
 });
 
 
-test("self-kill respawn resets predicted look and queued actions without a killcam", async () => {
+test("self-kill replay waits for manual respawn and clears queued actions", async () => {
   const { KillcamSession } = await import("../app/demo/fps/session.ts");
   const session = new KillcamSession(317);
   const input = { ...idleCommand(), yaw: 0.7, pitch: -1.4, grenade: true };
@@ -992,7 +1020,9 @@ test("self-kill respawn resets predicted look and queued actions without a killc
     session.advance(1 / 60, input, true);
   }
   assert.equal(session.liveState.actors[0].lastKiller, 0, "grenades at own feet cause self-kill");
-  assert.equal(session.killcam, false);
+  assert.equal(session.killcam, true);
+  while (!session.awaitingRespawn) session.advance(1/60,input,true);
+  session.requestRespawn();
   Object.assign(input, { yaw: -2, pitch: 1, fire: true, grenade: true, jump: true, forward: 1 });
   while (session.liveState.actors[0].hp === 0 && ticks++ < 900)
     session.advance(0.1, input, true);
@@ -1279,7 +1309,7 @@ test('Box3D triangle collider preserves openings instead of filling them with a 
 test('Blender-authored open container has an enterable doorway and collidable angled doors', async () => {
   const { blocks } = await import("../app/demo/fps/shared/world.ts");
   const { PhysicsWorld } = await import('../app/demo/fps/shared/physics.ts');
-  const parts = blocks.filter(block => block.id.startsWith('map-38-container-imported-collision'));
+  const parts = blocks.filter(block => block.id.startsWith('map-38-container/'));
   assert.equal(parts.length, 7, 'five enclosure panels and two independent doors');
   const world = new PhysicsWorld(parts);
   try {
@@ -1292,4 +1322,43 @@ test('Blender-authored open container has an enterable doorway and collidable an
       assert.ok(world.ray([door.p[0],5,door.p[2]],[0,-1,0],10)<5, 'angled door has collision');
     }
   } finally { world.dispose(); }
+});
+
+test('delayed FPS snapshots correct predicted movement and replay only outstanding input', async () => {
+  const { PredictedSession } = await import('../app/demo/fps/prediction.ts');
+  const { MatchAuthority } = await import('../app/demo/fps/fakeserver/authority.ts');
+  const { STEP, idleCommand, copySnapshot } = await import('../app/demo/fps/shared/protocol.ts');
+  const { createRecording, ReplaySession } = await import('../app/demo/fps/session.ts');
+  const recording = createRecording();
+  const server = new MatchAuthority(317, [0], frame => recording.frames.push(frame));
+  const delivery = [0, 0, 1, 0, 5];
+  const session = new PredictedSession({
+    readSnapshot(target) { server.snapshot(target); },
+    exchange(packet, target) {
+      server.submit(0, packet);
+      if (packet.sequence === 0) server.state.actors[0].x += 0.25;
+      server.step();
+      const frame = recording.frames[delivery[packet.sequence]];
+      copySnapshot(frame, target, frame.acknowledged);
+    },
+  });
+  const start = session.state.actors[0].z;
+  const input = { ...idleCommand(), forward: 1, jump: true };
+  for (let i = 0; i < delivery.length; i++) {
+    session.advance(STEP, input, true);
+    const actor = session.state.actors[0];
+    if (i === 0) {
+      assert.notEqual(actor.z, start, 'move before receiving the first acknowledgement');
+      assert.notEqual(actor.x, server.state.actors[0].x, 'authority correction still in flight');
+    }
+    if (i === 2 || i === 3) {
+      assert.equal(session.state.acknowledged, 0);
+      for (const key of ['x', 'y', 'z', 'vy', 'grounded'])
+        assert.equal(actor[key], server.state.actors[0][key], key);
+    }
+  }
+  assert.deepEqual(session.state, server.snapshot());
+  const replay = new ReplaySession(recording);
+  while (!replay.finished) replay.advance(STEP, idleCommand(), true);
+  assert.deepEqual(replay.state, session.state);
 });

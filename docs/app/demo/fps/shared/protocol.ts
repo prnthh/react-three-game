@@ -62,6 +62,7 @@ export type ClientActor = {
   speed: number;
 };
 export type Command = {
+  respawn?: boolean;
   crouch: boolean;
   grenade: boolean;
   forward: number;
@@ -75,6 +76,7 @@ export type Command = {
   aim: boolean;
 };
 export const idleCommand = (): Command => ({
+  respawn: false,
   crouch: false, grenade: false,
   forward: 0,
   right: 0,
@@ -86,6 +88,21 @@ export const idleCommand = (): Command => ({
   jump: false,
   aim: false,
 });
+/** Shared input limits for any controller; buffering edges is a transport concern. */
+export function copyCommand(input: Command, out: Command, bufferEdges = false): boolean {
+  if (!input || ![input.forward, input.right, input.yaw, input.pitch].every(Number.isFinite)) return false;
+  out.forward = Math.max(-1, Math.min(1, input.forward));
+  out.right = Math.max(-1, Math.min(1, input.right));
+  out.yaw = Math.abs(input.yaw) <= Math.PI ? input.yaw : Math.atan2(Math.sin(input.yaw), Math.cos(input.yaw));
+  out.pitch = Math.max(-1.4, Math.min(1.4, input.pitch));
+  out.respawn = (bufferEdges && out.respawn === true) || input.respawn === true;
+  out.crouch = input.crouch === true; out.grenade = (bufferEdges && out.grenade) || input.grenade === true;
+  out.fire = input.fire === true; out.aim = input.aim === true; out.sprint = input.sprint === true;
+  // Preserve one-shot edges if several commands arrive before the next server tick.
+  out.jump = (bufferEdges && out.jump) || input.jump === true; out.reload = (bufferEdges && out.reload) || input.reload === true;
+  return true;
+}
+
 export type ImpactMaterial = "none" | "metal" | "concrete" | "ground" | "body";
 export type Shot = {
   /** Authority collision normal, retained for replay impact effects. */
@@ -171,8 +188,12 @@ export function copySnapshot(source: Omit<MatchSnapshot, "version" | "acknowledg
 
 export type CommandPacket = { sequence: number; command: Command };
 
-/** Single-player loopback: one input packet advances one server tick and returns a copy. */
-export interface LocalMatchConnection {
+/** A transport sends the sequenced intent and copies its latest available authority frame
+ * into target. With latency, exchange may return a previous or out-of-order frame.
+ * Inputs belong to one fixed tick. Retain an owned copy across asynchronous sends. */
+export interface MatchConnection {
   readSnapshot(target: MatchSnapshot): void;
   exchange(packet: CommandPacket, target: MatchSnapshot): void;
 }
+
+export type LocalMatchConnection = MatchConnection;

@@ -4,10 +4,10 @@ import { base, colors, tree } from './ui/styles.js';
 import { useEditorContext, useEditorRef } from './EditorContext.js';
 import { Dropdown } from './ui/Dropdown.js';
 import { FileMenu, TreeContextMenu, TreeContextMenuState, TreeNodeMenu } from './EditorTreeMenus.js';
-import { createEmptyNode } from '../core/prefab.js';
+import { createEmptyNode, isDescendant } from '../core/prefab.js';
 import { PrefabStoreState } from "../core/prefabStore.js";
 import { usePrefabRenderNode, usePrefabStore, usePrefabStoreApi } from "../runtime/prefabs/PrefabStoreContext.js";
-import { findComponent, hasComponent } from '../core/types.js';
+import { hasComponent } from '../core/types.js';
 import { saveJson } from './documentIO.js';
 
 type DropPosition = 'before' | 'inside';
@@ -27,13 +27,15 @@ function PrefabBoxIcon() {
 }
 
 export default function EditorTree({
+    selectedIds,
     selectedId,
     setSelectedId,
     canUndo,
     canRedo
 }: {
+    selectedIds: readonly string[];
     selectedId: string | null;
-    setSelectedId: (id: string | null) => void;
+    setSelectedId: (id: string | null, additive?: boolean) => void;
     canUndo: boolean;
     canRedo: boolean;
 }) {
@@ -41,7 +43,8 @@ export default function EditorTree({
     const editor = useEditorRef();
     const rootId = usePrefabStore(state => state.rootId);
     const store = usePrefabStoreApi();
-    const [draggedId, setDraggedId] = useState<string | null>(null);
+    const [draggedIds, setDraggedIds] = useState<readonly string[] | null>(null);
+    const selection = useMemo(() => new Set(selectedIds), [selectedIds]);
     const [dropTarget, setDropTarget] = useState<{ id: string; position: DropPosition } | null>(null);
     const [expandedIds, setExpandedIds] = useState(() => new Set([rootId]));
     const [collapsed, setCollapsed] = useState(false);
@@ -135,7 +138,6 @@ export default function EditorTree({
     const handleDelete = (nodeId: string) => {
         if (nodeId === rootId) return;
         editor.remove(nodeId);
-        if (selectedId === nodeId) setSelectedId(null);
     };
 
     const handleToggleDisabled = (nodeId: string) => {
@@ -143,9 +145,7 @@ export default function EditorTree({
     };
 
     const handleToggleLocked = (nodeId: string) => {
-        const willLock = !store.getState().nodesById[nodeId]?.locked;
         editor.update(nodeId, n => ({ ...n, locked: !n.locked }));
-        if (willLock && selectedId === nodeId) setSelectedId(null);
     };
 
     const closeContextMenu = () => setContextMenu(null);
@@ -183,7 +183,8 @@ export default function EditorTree({
     const handleDragStart = (e: React.DragEvent, id: string) => {
         if (id === rootId) return e.preventDefault();
         e.dataTransfer.effectAllowed = "move";
-        setDraggedId(id);
+        if (!selection.has(id)) setSelectedId(id);
+        setDraggedIds(selection.has(id) ? selectedIds : [id]);
     };
 
     const getDropPosition = (e: React.DragEvent<HTMLDivElement>, isRoot: boolean): DropPosition => {
@@ -193,7 +194,7 @@ export default function EditorTree({
     };
 
     const handleDragOver = (e: React.DragEvent<HTMLDivElement>, targetId: string, isRoot: boolean) => {
-        if (!draggedId || draggedId === targetId) return;
+        if (!draggedIds || draggedIds.some(id => isDescendant(targetId, id, store.getState().parentIdById))) return;
         e.preventDefault();
         setDropTarget({ id: targetId, position: getDropPosition(e, isRoot) });
     };
@@ -205,17 +206,17 @@ export default function EditorTree({
     };
 
     const handleDrop = (e: React.DragEvent<HTMLDivElement>, targetId: string, isRoot: boolean) => {
-        if (!draggedId || draggedId === targetId) return;
+        if (!draggedIds || draggedIds.some(id => isDescendant(targetId, id, store.getState().parentIdById))) return;
         e.preventDefault();
-        editor.move(draggedId, targetId, getDropPosition(e, isRoot));
+        editor.move(draggedIds, targetId, getDropPosition(e, isRoot));
         stopAutoScroll();
-        setDraggedId(null);
+        setDraggedIds(null);
         setDropTarget(null);
     };
 
     const handleDragEnd = () => {
         stopAutoScroll();
-        setDraggedId(null);
+        setDraggedIds(null);
         setDropTarget(null);
     };
 
@@ -301,13 +302,12 @@ export default function EditorTree({
                             ref={scrollRef}
                             style={tree.scroll}
                             onDragOver={(e) => {
-                                if (!draggedId) return;
-                                e.preventDefault();
+                                if (!draggedIds) return;
                                 e.stopPropagation();
                                 updateAutoScroll(e.clientY);
                             }}
                             onDrop={(e) => {
-                                if (!draggedId) return;
+                                if (!draggedIds) return;
                                 e.stopPropagation();
                                 stopAutoScroll();
                             }}
@@ -325,6 +325,7 @@ export default function EditorTree({
                                 visibleIds={visibleIds}
                                 expandedIds={visibleExpandedIds}
                                 dropTarget={dropTarget}
+                                selection={selection}
                                 selectedNodeId={selectedId}
                                 onToggleExpanded={toggleExpanded}
                                 onOpenContextMenu={openContextMenu}
@@ -376,6 +377,7 @@ const TreeNode = memo(function TreeNode({
     visibleIds,
     expandedIds,
     dropTarget,
+    selection,
     selectedNodeId,
     onToggleExpanded,
     onOpenContextMenu,
@@ -394,6 +396,7 @@ const TreeNode = memo(function TreeNode({
     visibleIds: Set<string> | null;
     expandedIds: Set<string>;
     dropTarget: { id: string; position: DropPosition } | null;
+    selection: ReadonlySet<string>;
     selectedNodeId: string | null;
     onToggleExpanded: (e: MouseEvent, id: string) => void;
     onOpenContextMenu: (nodeId: string, x: number, y: number) => void;
@@ -404,16 +407,16 @@ const TreeNode = memo(function TreeNode({
     onDragEnd: () => void;
     renderTreeNodeMenu: (nodeId: string, isRoot: boolean, onClose: () => void) => React.ReactNode;
     onToggleDisabled: (nodeId: string) => void;
-    setSelectedId: (id: string | null) => void;
+    setSelectedId: (id: string | null, additive?: boolean) => void;
 }) {
     const [node, childIds] = usePrefabRenderNode(nodeId);
-    const isSelected = selectedNodeId === nodeId;
+    const isActive = selectedNodeId === nodeId;
     const rowRef = useRef<HTMLDivElement>(null);
 
     useEffect(() => {
-        if (!isSelected) return;
+        if (!isActive) return;
         rowRef.current?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
-    }, [isSelected]);
+    }, [isActive]);
 
     if (!node || (visibleIds && !visibleIds.has(nodeId))) return null;
 
@@ -431,7 +434,7 @@ const TreeNode = memo(function TreeNode({
                 ref={rowRef}
                 style={{
                     ...tree.row,
-                    ...(isSelected ? tree.selected : {}),
+                    ...(selection.has(nodeId) ? tree.selected : {}),
                     paddingLeft: `${depth * 12 + 6}px`,
                     opacity: node.disabled ? 0.4 : 1,
                     display: 'flex',
@@ -441,8 +444,8 @@ const TreeNode = memo(function TreeNode({
                     outline: showDropInside ? `1px solid ${colors.accentBorder}` : undefined,
                     outlineOffset: showDropInside ? -1 : undefined,
                 }}
-                draggable={!isRoot}
-                onClick={(e) => { e.stopPropagation(); setSelectedId(nodeId); }}
+                draggable={!isRoot && !node.locked}
+                onClick={(e) => { e.stopPropagation(); setSelectedId(nodeId, e.shiftKey); }}
                 onContextMenu={(e) => {
                     e.preventDefault();
                     e.stopPropagation();
@@ -536,6 +539,7 @@ const TreeNode = memo(function TreeNode({
                     visibleIds={visibleIds}
                     expandedIds={expandedIds}
                     dropTarget={dropTarget}
+                    selection={selection}
                     selectedNodeId={selectedNodeId}
                     onToggleExpanded={onToggleExpanded}
                     onOpenContextMenu={onOpenContextMenu}

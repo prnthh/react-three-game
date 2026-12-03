@@ -69,13 +69,15 @@ function DefaultComponentEditor({
 }
 
 function EditorUI({
+    selectedIds,
     selectedId,
     setSelectedId,
     canUndo,
     canRedo
 }: {
+    selectedIds: readonly string[];
     selectedId: string | null;
-    setSelectedId: (id: string | null) => void;
+    setSelectedId: (id: string | null, additive?: boolean) => void;
     canUndo: boolean;
     canRedo: boolean;
 }) {
@@ -92,7 +94,6 @@ function EditorUI({
     const deleteNodeHandler = () => {
         if (!selectedId || selectedId === rootId) return;
         editor.remove(selectedId);
-        setSelectedId(null);
     };
 
     return <div aria-label="Scene editor panels" style={{
@@ -102,6 +103,7 @@ function EditorUI({
     }}>
         <div aria-label="Prefab column" style={{ flex: '3 1 0', maxWidth: 240, minWidth: 0, maxHeight: '100%', overflowY: 'auto', pointerEvents: 'auto' }}>
             <EditorTree
+                selectedIds={selectedIds}
                 selectedId={selectedId}
                 setSelectedId={setSelectedId}
                 canUndo={canUndo}

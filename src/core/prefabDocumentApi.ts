@@ -13,7 +13,7 @@ export interface PrefabDocumentApi {
     replaceNode(id: string, node: GameObject): void;
     remove(id: string): void;
     duplicate(id: string): string | null;
-    move(draggedId: string, targetId: string, position: "before" | "inside"): void;
+    move(draggedId: string | readonly string[], targetId: string, position: "before" | "inside"): void;
     replace(prefab: Prefab): void;
 }
 

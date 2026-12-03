@@ -1,16 +1,14 @@
+import { stepMovement } from "../shared/movement";
 /** Pure fixed-step match rules. No browser, React or Three dependency: future server authority lives here. */
-import { wallDistance, physics, blocks, spawnPoints, type SpawnPoint, type Vec, type Block } from "../shared/world";
+import { wallDistance, physics, spawnPoints, type SpawnPoint, type Vec, type Block } from "../shared/world";
 export { wallDistance, blocks, type Vec, type Block } from "../shared/world";
-import { LIMIT, DURATION, STEP, HEALTH_RULES, THROW_DURATION, THROW_RELEASE, STANCE_TIMING,
+import { LIMIT, DURATION, STEP, HEALTH_RULES,
   crouchOffset, eyeHeight, aimPitch, advanceGait,
   type ClientActor, type Command, type Shot, type Grenade, type Explosion, type ImpactMaterial } from "../shared/protocol";
 export { LIMIT, DURATION, STEP, HEALTH_RULES, THROW_DURATION, THROW_RELEASE, STANCE_TIMING,
   crouchOffset, eyeHeight, aimPitch, advanceGait, idleCommand, GAITS } from "../shared/protocol";
 export type { Command, Shot, Grenade, Explosion, ImpactMaterial } from "../shared/protocol";
 export type Actor = ClientActor & { lastDamageTick: number; throwYaw: number; throwPitch: number };
-function approachStance(amount: number, active: boolean, dt: number, enter: number, exit: number) {
-  return active ? Math.min(1, amount + dt / enter) : Math.max(0, amount - dt / exit);
-}
 export type Match = {
   spawnPoints: SpawnPoint[];
   grenades: Grenade[];
@@ -135,7 +133,7 @@ export function fire(
   let distance = wallDistance(from, dir, 100, surface),
     victim: Actor | undefined,
     head = false;
-  let impact: ImpactMaterial = surface.block ? (surface.block.kind === "crate" || surface.block.kind === "roof" ? "metal" : surface.block.kind === "ground" ? "ground" : "concrete") : "none";
+  let impact: ImpactMaterial = surface.block?.impact ?? "none";
   for (const b of m.actors) {
     if (b === a || b.hp <= 0) continue;
     for (const [height, radius, isHead] of [
@@ -211,97 +209,31 @@ export interface ActorController {
   command(match: ControllerMatch, actor: ControllerActor, dt: number): Command;
 }
 /** Timers run before input, and a respawn consumes this actor's tick. */
-function advanceActorTimers(m: Match, a: Actor, dt: number): boolean {
+function advanceActorTimers(m: Match, a: Actor, dt: number, manualRespawn: boolean | undefined): boolean {
   a.cooldown = Math.max(0, a.cooldown - dt);
   a.recoilPitch *= Math.exp(-3.5 * dt);
   a.shield = Math.max(0, a.shield - dt);
   if (a.hp <= 0) {
-    a.respawn -= dt;
-    if (a.respawn <= 0) spawn(a, m);
+    a.respawn = Math.max(0, a.respawn - dt);
+    if (manualRespawn ?? a.respawn === 0) spawn(a, m);
     return false;
-  }
-  if (a.reload > 0) {
-    a.reload -= dt;
-    if (a.reload <= 0) {
-      a.reload = 0;
-      a.ammo = 30;
-    }
   }
   return true;
 }
 
-/** Handle reload/throw intent before movement so stance and speed see the resolved state. */
-function updateActorWeapons(m: Match, a: Actor, command: Command, dt: number) {
-  if (command.grenade && a.grenades > 0 && a.throwing === 0 && a.reload === 0) {
-    a.grenades--; a.throwing = THROW_DURATION; a.shield = 0;
-    a.throwYaw = command.yaw; a.throwPitch = aimPitch(command.pitch, a.recoilPitch);
-  }
-  if (a.throwing > 0) {
-    const before = a.throwing;
-    a.throwing = Math.max(0, before - dt);
-    if (before > THROW_DURATION - THROW_RELEASE && a.throwing <= THROW_DURATION - THROW_RELEASE) {
+function stepActor(m: Match, a: Actor, inputs: ReadonlyMap<number, Command>, dt: number, human: boolean) {
+  const command = inputs.get(a.id);
+  if (!advanceActorTimers(m, a, dt, human ? command?.respawn === true : undefined)) return;
+  if (!command) throw new Error(`Missing command for actor ${a.id}`);
+  stepMovement(a, command, dt, {
+    startThrow() { a.throwYaw = command.yaw; a.throwPitch = aimPitch(command.pitch, a.recoilPitch); },
+    releaseThrow() {
       const horizontal = Math.cos(a.throwPitch) * 12;
       m.grenades.push({ id: m.nextGrenade++, owner: a.id, x: a.x, y: a.y + eyeHeight(a), z: a.z,
         vx: -Math.sin(a.throwYaw) * horizontal, vz: -Math.cos(a.throwYaw) * horizontal,
         vy: Math.sin(a.throwPitch) * 12 + 3, fuse: 2.5 });
-    }
-  }
-  if (command.reload && a.throwing === 0 && a.ammo < 30 && a.reload === 0) a.reload = 1.7;
-}
-
-function updateCrouch(a: Actor, command: Command, dt: number) {
-  const blockedStanding = a.crouchAmount > 0 && physics.blocked([a.x, a.y, a.z], 1.8);
-  a.crouching = command.crouch || blockedStanding;
-  a.crouchAmount = approachStance(a.crouchAmount, a.crouching, dt, STANCE_TIMING.crouch, STANCE_TIMING.stand);
-}
-
-function updateAim(a: Actor, command: Command, dt: number) {
-  const weaponBusy = a.throwing > 0 || a.reload > 0;
-  a.aiming = command.aim && !weaponBusy;
-  a.aimAmount = approachStance(a.aimAmount, a.aiming, dt, STANCE_TIMING.aimIn, STANCE_TIMING.aimOut);
-}
-
-function fullyStanding(a: Actor) {
-  return !a.crouching && a.crouchAmount === 0;
-}
-
-/** One set of movement restrictions for human inputs, bot commands and future prediction. */
-function movementSpeed(a: Actor, command: Command) {
-  const canSprint = command.forward > 0.5 && command.forward >= Math.abs(command.right)
-    && fullyStanding(a) && a.aimAmount === 0 && !command.aim && !command.fire
-    && a.reload === 0 && a.throwing === 0;
-  if (command.sprint && canSprint) return 7;
-  // Speed follows stance progress instead of snapping on the first input tick.
-  return Math.min(4.6 + (1.8 - 4.6) * a.crouchAmount,
-    4.6 + (2.7 - 4.6) * a.aimAmount, a.throwing > 0 ? 2.7 : 4.6);
-}
-
-function moveActor(a: Actor, command: Command, dt: number) {
-  const speed = movementSpeed(a, command);
-  const norm = Math.max(1, Math.hypot(command.forward, command.right));
-  const sin = Math.sin(command.yaw), cos = Math.cos(command.yaw);
-  const vx = ((-sin * command.forward + cos * command.right) * speed) / norm;
-  const vz = ((-cos * command.forward - sin * command.right) * speed) / norm;
-  const beforeX = a.x, beforeZ = a.z;
-  if (command.jump && fullyStanding(a) && a.grounded) a.vy = 4;
-  a.vy -= 12 * dt;
-  const motion = physics.move([a.x, a.y, a.z], 1.8 - crouchOffset(a), [vx, a.vy, vz], dt);
-  [a.x, a.y, a.z] = motion.position;
-  a.vy = motion.velocity[1]; a.grounded = motion.grounded;
-  a.speed = Math.hypot(a.x - beforeX, a.z - beforeZ) / dt;
-  a.moving = a.speed > 0.12;
-}
-
-function stepActor(m: Match, a: Actor, inputs: ReadonlyMap<number, Command>, dt: number) {
-  if (!advanceActorTimers(m, a, dt)) return;
-  const command = inputs.get(a.id);
-  if (!command) throw new Error(`Missing command for actor ${a.id}`);
-  a.yaw = command.yaw;
-  a.pitch = command.pitch;
-  updateCrouch(a, command, dt);
-  updateActorWeapons(m, a, command, dt);
-  updateAim(a, command, dt);
-  moveActor(a, command, dt);
+    },
+  });
   if (command.fire) fire(m, a, command.yaw, command.pitch, 0.025 + (0.008 - 0.025) * a.aimAmount);
 }
 
@@ -325,12 +257,12 @@ function recoverHealth(m: Match, dt: number) {
 }
 
 /** Tick order is gameplay behavior: actors resolve in slot order, then gait and grenades. */
-export function stepMatch(m: Match, inputs: ReadonlyMap<number, Command>, dt = STEP) {
+export function stepMatch(m: Match, inputs: ReadonlyMap<number, Command>, dt = STEP, humans?: { has(id: number): boolean }) {
   if (m.winner !== null) return;
   m.tick++;
   m.time = Math.max(0, m.time - dt);
   ageEvents(m.shots, dt, 0.12);
-  for (const actor of m.actors) stepActor(m, actor, inputs, dt);
+  for (const actor of m.actors) stepActor(m, actor, inputs, dt, humans?.has(actor.id) === true);
   for (const a of m.actors) {
     if (a.hp > 0 && a.grounded) advanceGait(a.gait, a.speed, dt);
     else { a.gait.state = "idle"; a.gait.phase = 0; }

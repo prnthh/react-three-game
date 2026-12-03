@@ -4,8 +4,10 @@ import { BASE_PATH } from "../../../basePath";
 import mapPrefab from "../map.json" with { type: "json" };
 import { registerComponent } from "react-three-game/viewer";
 import { SpawnPointComponent } from "../components/SpawnPointComponent";
+import { SurfaceComponent } from "../components/SurfaceComponent";
 
 registerComponent(SpawnPointComponent);
+registerComponent(SurfaceComponent);
 
 /** Edit just the map document, keeping gameplay managers out of map exports. */
 export default function FPSMapEditor() {

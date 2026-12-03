@@ -1,11 +1,12 @@
+import { compilePrefabColliders } from "react-three-game/physics";
 import { Vector3 } from "three";
-import { getComponent, walkPrefabWorldTransforms, compileBoxCollider, compileMeshCollider, type WorldMeshCollider, type MeshColliderProperties, type WorldBox, type Prefab, type GameObject } from "react-three-game/core";
+import { getComponent, walkPrefabWorldTransforms, compileBoxCollider, type WorldMeshCollider, type WorldBox, type Prefab, type GameObject } from "react-three-game/core";
 
 export type Vec = [number, number, number];
 export type Block = (WorldBox | WorldMeshCollider) & {
   id: string;
-  color: string;
-  kind?: "wall" | "crate" | "roof" | "ground";
+  impact: "concrete" | "metal" | "ground";
+  showOnRadar: boolean;
 };
 
 function vector(value: unknown, fallback: Vec): Vec {
@@ -38,21 +39,18 @@ export function composeScene(...documents: Prefab[]): Prefab {
 
 /** Physics shape dimensions are authored separately from render geometry. */
 export function compileMap(document: Prefab): Block[] {
-  const result: Block[] = [];
-  walkPrefabWorldTransforms(document, (node, world) => {
+  return compilePrefabColliders(document, node => {
     const components = Object.values(node.components ?? {});
-    const data = components.find(c => c?.type === "Data")?.properties.data;
-    for (const [key, component] of Object.entries(node.components ?? {})) {
-      if (component?.type !== "BoxCollider" && component?.type !== "MeshCollider") continue;
-      const kind = data?.collision?.kind;
-      if (kind !== undefined && !["wall", "crate", "roof", "ground"].includes(kind)) throw new Error(`Invalid collision kind: ${node.id}`);
-      const shape = component.type === "MeshCollider" ? compileMeshCollider(world, component.properties as unknown as MeshColliderProperties) : compileBoxCollider(world, component.properties);
-      const multiple = components.filter(c => (c?.type === "BoxCollider" || c?.type === "MeshCollider")).length > 1;
-      result.push({ ...shape, id: multiple ? `${node.id}/${key}` : node.id,
-        color: components.find(c => c?.type === "Material")?.properties.color ?? "#ffffff", kind });
-    }
+    const surface = components.find(c => c?.type === "FPSSurface")?.properties;
+    // Accept maps exported before surface properties became a component.
+    const legacy = components.find(c => c?.type === "Data")?.properties.data?.collision?.kind;
+    const impact = surface?.impact ?? (surface ? "concrete" :
+      legacy === "ground" ? "ground" : legacy === "crate" || legacy === "roof" ? "metal" : "concrete");
+    const showOnRadar = surface?.showOnRadar ?? (surface ? true : legacy !== "roof" && legacy !== "ground");
+    if (!["concrete", "metal", "ground"].includes(impact) || typeof showOnRadar !== "boolean")
+      throw new Error(`Invalid surface properties: ${node.id}`);
+    return { impact, showOnRadar };
   });
-  return result;
 }
 
 export type MapRoom = WorldBox & { id: string; position: Vec; decay: number; hardFloor: boolean };

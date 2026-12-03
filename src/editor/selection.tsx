@@ -31,25 +31,27 @@ export function editPickIds(hits: Pick<Intersection, 'object' | 'instanceId'>[],
 }
 
 /** Owns editor selection and raycast policy; runtime roots only render their documents. */
-export function EditorSelection({ store, selectedId = null, enabled, onSelect, children }: {
+export function EditorSelection({ store, selectedId = null, selectedIds, enabled, onSelect, children }: {
     store: PrefabStoreApi;
     selectedId?: string | null;
+    selectedIds?: readonly string[];
     enabled: boolean;
-    onSelect: (id: string | null) => void;
+    onSelect: (id: string | null, additive?: boolean) => void;
     children: ReactNode;
 }) {
     const scope = useContext(RuntimeNodeIdPrefixContext);
-    const scopedSelection = selectedId === null ? null : scopedNodeId(scope, selectedId);
-    const [selection] = useState(() => createStore(() => ({ selectedId: scopedSelection })));
+    const scopedIds = useMemo(() => {
+        const ids = selectedIds ?? (selectedId === null ? [] : [selectedId]);
+        return new Set(ids.map(id => scopedNodeId(scope, id)));
+    }, [scope, selectedIds, selectedId]);
+    const [selection] = useState(() => createStore(() => scopedIds));
     const selectionSource = useMemo(() => ({
         subscribe: selection.subscribe,
-        getSelectedId: () => selection.getState().selectedId,
+        isSelected: (id: string) => selection.getState().has(id),
     }), [selection]);
     const active = useRef(enabled);
     useLayoutEffect(() => { active.current = enabled; }, [enabled]);
-    useLayoutEffect(() => {
-        if (selection.getState().selectedId !== scopedSelection) selection.setState({ selectedId: scopedSelection });
-    }, [scopedSelection, selection]);
+    useLayoutEffect(() => selection.setState(scopedIds, true), [scopedIds, selection]);
     const lastPick = useRef<{ x: number; y: number; ids: string[]; index: number } | null>(null);
     const handleClick = useCallback((event: ThreeEvent<MouseEvent>) => {
         if (!active.current || event.delta > 4) return;
@@ -62,7 +64,7 @@ export function EditorSelection({ store, selectedId = null, enabled, onSelect, c
         const sameIds = sameSpot && previous.ids.length === ids.length && ids.every((id, i) => previous.ids[i] === id);
         const index = sameIds ? (previous.index + 1) % ids.length : 0;
         lastPick.current = { x, y, ids, index };
-        onSelect(ids[index]);
+        onSelect(ids[index], event.nativeEvent.shiftKey);
     }, [onSelect, scope, store]);
     return <NodeSelectionContext.Provider value={selectionSource}>
         <InstanceClickContext.Provider value={handleClick}>

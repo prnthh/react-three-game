@@ -1,9 +1,12 @@
 "use client";
 import { blocks } from "./shared/world";
-import { Suspense, useEffect, useRef, useState, useCallback, useMemo } from "react";
+import { memo, Suspense, useEffect, useRef, useState, useCallback, useMemo } from "react";
 import { Group } from "three";
 import { idleCommand, LIMIT, HEALTH_RULES } from "./shared/protocol";
-import { KillcamSession } from "./session";
+import { FrameSampler, type FrameSample } from "../../components/FrameSampler";
+import { FrameGraph, windowMs } from "../../components/FrameGraph";
+import { BenchmarkSession, readInputTape, type RunStats } from "./benchmark";
+import { KillcamSession, type SessionRecording } from "./session";
 import { SpatialAudio } from "./audio";
 import { useLoader } from "@react-three/fiber";
 import { useGLTF } from "@react-three/drei";
@@ -16,6 +19,7 @@ import { TouchControls } from "./components/TouchControls";
 import { CharacterComponent } from "./components/CharacterComponent";
 import { PlayerControllerComponent } from "./components/PlayerControllerComponent";
 import { SpawnPointComponent } from "./components/SpawnPointComponent";
+import { SurfaceComponent } from "./components/SurfaceComponent";
 import { SessionContext, SessionDriver, WorldAudioComponent, MatchManagerComponent, type FPSSession } from "./components/SessionSystems";
 import { CombatEffects, GrenadeEffects, MuzzleContext } from "./components/CombatEffects";
 
@@ -26,16 +30,46 @@ registerComponent(WorldAudioComponent);
 registerComponent(PlayerControllerComponent);
 registerComponent(CharacterComponent);
 registerComponent(SpawnPointComponent);
+registerComponent(SurfaceComponent);
+
+/** Serialize only on save, yielding between chunks so long matches keep rendering. */
+async function recordingBlob({ frames, ...header }: SessionRecording) {
+  const parts: BlobPart[] = [JSON.stringify(header).slice(0, -1), ',"frames":['];
+  for (let i = 0; i < frames.length; i += 120) {
+    if (i > 0) {
+      parts.push(",");
+      await new Promise(resolve => setTimeout(resolve, 0));
+    }
+    parts.push(new Blob([JSON.stringify(frames.slice(i, i + 120)).slice(1, -1)]));
+  }
+  return new Blob([...parts, "]}"], { type: "application/json" });
+}
 
 export default function FPSPage() {
-  const [runtime, setRuntime] = useState(() => new KillcamSession()),
+  const [live, setLive] = useState(() => new KillcamSession()),
     [playing, setPlaying] = useState(false),
     [started, setStarted] = useState(false),
     [frame, setFrame] = useState(0),
     [touchControls, setTouchControls] = useState(false),
     [ready, setReady] = useState(false);
+  const [profile, setProfile] = useState(false);
+  useEffect(() => { setProfile(new URLSearchParams(location.search).get("profile") === "1"); }, []);
+  const [loaded, setLoaded] = useState<{ name: string; tape: ReturnType<typeof readInputTape> } | null>(null);
+  const [fileError, setFileError] = useState("");
+  const [reading, setReading] = useState(false);
+  const [bench, setBench] = useState<BenchmarkSession | null>(null);
+  const [result, setResult] = useState<RunStats | null>(null);
+  const [saving, setSaving] = useState(false);
+  const [savedTick, setSavedTick] = useState<number | null>(null);
+  const [samples, setSamples] = useState<FrameSample[]>([]);
+  const sample = useCallback((next: FrameSample) => {
+    bench?.sampleRender(next);
+    setSamples(prev => [...prev.filter(p => p.time > next.time - windowMs), next]);
+  }, [bench]);
+  const onHud = useCallback(() => setFrame(n => n + 1), []);
+  const runtime = bench ?? live;
   const match = runtime.state;
-  const liveMatch = runtime.liveState;
+  const liveMatch = live.liveState;
   const [audio] = useState(() => new SpatialAudio());
   const enableAudio = () => audio.enable();
   useEffect(() => () => audio.dispose(), [audio]);
@@ -43,7 +77,7 @@ export default function FPSPage() {
   const onReady = useCallback(() => setReady(true), []);
   const active = useRef(false),
     dragLook = useRef(false);
-  active.current = playing;
+  active.current = playing && !profile;
   const touchMode = useRef(false);
   touchMode.current = touchControls;
   useEffect(() => { setTouchControls(window.matchMedia("(pointer: coarse)").matches); }, []);
@@ -52,9 +86,9 @@ export default function FPSPage() {
     keys = useRef(new Set<string>());
   useEffect(() => {
     Object.assign(input.current, idleCommand());
-    input.current.yaw = runtime.liveState.actors[0].yaw;
-    input.current.pitch = runtime.liveState.actors[0].pitch;
-  }, [runtime]);
+    input.current.yaw = live.liveState.actors[0].yaw;
+    input.current.pitch = live.liveState.actors[0].pitch;
+  }, [live]);
   useEffect(() => {
     const clear = () => {
       keys.current.clear();
@@ -148,21 +182,61 @@ export default function FPSPage() {
     if (touchMode.current || dragLook.current) {
       dragLook.current = true;
       setPlaying(true);
-      setStarted(true);
-      return;
+    } else {
+      try {
+        await host.current?.querySelector("canvas")?.requestPointerLock();
+      } catch {
+        dragLook.current = true;
+        setPlaying(true);
+      }
     }
-    try {
-      await host.current?.querySelector("canvas")?.requestPointerLock();
-      setStarted(true);
-    } catch {
-      dragLook.current = true;
-      setStarted(true);
-      setPlaying(true);
-    }
+    setStarted(true);
   };
   useEffect(() => {
     if (liveMatch.winner !== null && !runtime.killcam) { document.exitPointerLock(); setPlaying(false); }
   }, [match, frame]);
+  useEffect(() => {
+    if (bench?.finished) { setResult(bench.stats()); setBench(null); setPlaying(false); }
+  }, [bench, frame]);
+  const review = playing && live.awaitingRespawn && !bench;
+  useEffect(() => { setSavedTick(null); }, [live]);
+  const respawn = () => {
+    if (liveMatch.winner !== null) { setPlaying(false); document.exitPointerLock(); }
+    else live.requestRespawn();
+    keys.current.clear();
+    Object.assign(input.current, idleCommand());
+  };
+  const save = async () => {
+    if (saving) return;
+    setSaving(true);
+    try {
+      const recording = live.fullRecording();
+      const tick = recording.frames.at(-1)!.tick;
+      const url = URL.createObjectURL(await recordingBlob(recording));
+      const link = document.createElement("a");
+      link.href = url; link.download = `relay-yard-session-${tick}.json`;
+      link.click(); setTimeout(() => URL.revokeObjectURL(url), 1000);
+      setSavedTick(tick);
+    } finally { setSaving(false); }
+  };
+  const saveLabel = saving ? "Saving session…" : savedTick === liveMatch.tick ? "Session saved" : "Save full session";
+  const runProfile = () => {
+    if (!loaded) return;
+    enableAudio();
+    setSamples([]); setResult(null); setBench(new BenchmarkSession(loaded.tape)); setPlaying(true);
+  };
+  useEffect(() => {
+    if (!started) return;
+    const key = (e: KeyboardEvent) => {
+      if (e.repeat || e.metaKey || e.ctrlKey || e.altKey) return;
+      if (e.code === "KeyY") void save();
+      else if (review && e.code === "KeyF") respawn();
+      else return;
+      e.preventDefault();
+    };
+    window.addEventListener("keydown", key);
+    return () => window.removeEventListener("keydown", key);
+  }, [started, review, saving, live]);
   const a = match.actors[runtime.viewActorId],
     hit = match.shots.some((s) => s.shooter === runtime.viewActorId && s.hit),
     minutes = Math.floor(match.time / 60),
@@ -170,6 +244,7 @@ export default function FPSPage() {
   return (
     <main className={`fps${touchControls ? " fps-touch-mode" : ""}`} ref={host} onContextMenu={(e) => e.preventDefault()}>
       <GameCanvas>
+        {bench && playing && <FrameSampler onSample={sample} />}
         <Suspense fallback={null}>
           <FPSScene
             runtime={runtime}
@@ -178,7 +253,7 @@ export default function FPSPage() {
             playing={playing}
             onReady={onReady}
             audio={audio}
-            onHud={() => setFrame((n) => n + 1)}
+            onHud={onHud}
           />
         </Suspense>
       </GameCanvas>
@@ -201,7 +276,7 @@ export default function FPSPage() {
         <div className="fps-map">
           <svg viewBox="-22 -26 44 52" aria-label="Team radar">
             {blocks
-              .filter((b) => b.kind !== "roof" && b.kind !== "ground")
+              .filter((b) => b.showOnRadar)
               .map((b, i) => (
                 <rect
                   key={i}
@@ -255,17 +330,43 @@ export default function FPSPage() {
           </div>
         </div>
       </div>
-      {playing && runtime.killcam && (
-        <div className="fps-killcam"><strong>KILLCAM · {a.name}</strong><span>Recorded server view · Respawn in {Math.ceil(liveMatch.actors[0].respawn)}s</span></div>
+      {playing && runtime.killcam && !review && (
+        <div className="fps-killcam"><strong>DEATH REPLAY · {a.name}</strong>
+          <span>Recorded server view</span></div>
       )}
-      {playing && !runtime.killcam && a.hp === 0 && (
-        <div className="fps-death">
-          <h2>BACK IN {Math.ceil(a.respawn)}</h2>
-          <p>Regroup. Find another route.</p>
-        </div>
-      )}
-      {playing && touchControls && <TouchControls input={input} onPause={() => setPlaying(false)} />}
-      {!playing && (
+      {review && <div className="fps-death fps-review">
+        <h2>Death replay complete</h2>
+        <button onClick={respawn}>{liveMatch.winner !== null ? "F · Match results" : "Press F to respawn"}</button>
+      </div>}
+      {playing && !profile && touchControls && !runtime.killcam && <TouchControls input={input} onPause={() => setPlaying(false)} />}
+      {bench && playing && <aside className="fps-perf-live">
+        <strong>{bench.currentFps.toFixed(0)} FPS</strong> · Tick {bench.state.tick} / {bench.clip.commands.length}
+        <FrameGraph samples={samples} />
+      </aside>}
+      {!playing && profile && <div className="fps-menu"><section>
+        <h2>Replay profiler</h2>
+        <label>Session JSON <input type="file" accept=".json,application/json" disabled={reading || !ready}
+          onChange={async e => {
+            const file = e.target.files?.[0];
+            if (!file) return;
+            setReading(true); setFileError(""); setResult(null); setLoaded(null); setBench(null);
+            try { setLoaded({ name: file.name, tape: readInputTape(await file.text()) }); }
+            catch (err) { setFileError(err instanceof Error ? err.message : "Unable to read session."); }
+            finally { setReading(false); }
+          }} /></label>
+        {fileError && <p role="alert">{fileError}</p>}
+        {loaded && <p>{loaded.name} · {(loaded.tape.commands.length / 60).toFixed(1)} seconds</p>}
+        <button disabled={!loaded || !ready || reading} onClick={runProfile}>
+          {reading ? "Reading session…" : result ? "Run again" : "Run profile"}
+        </button>
+        {bench && <button onClick={() => setPlaying(true)}>Resume profile</button>}
+        {result && <p role="status">Average {result.fps.toFixed(1)} FPS · Frame p95 {result.frameP95.toFixed(1)} ms<br />
+          {result.slowFrames} / {result.frames} frame intervals over 17.2 ms · {result.ticks} simulation ticks<br />
+          Sampled CPU {result.cpuP95?.toFixed(1) ?? "n/a"} ms · GPU {result.gpuP95?.toFixed(1) ?? "n/a"} ms (p95)<br />
+          Session CPU p95 {result.sessionP95.toFixed(2)} ms/frame<br />
+          Controllers {result.controllersMean.toFixed(2)} ms/tick · Rules + physics {result.rulesMean.toFixed(2)} ms/tick</p>}
+      </section></div>}
+      {!playing && !profile && (
         <div className="fps-menu">
           <section>
             <h1>
@@ -273,23 +374,13 @@ export default function FPSPage() {
               <br />
               <em>YARD.</em>
             </h1>
-            <p>
-              A relay station on the edge of town.
-              <br />
-              Two squads. Three routes. No safe corners.
-            </p>
-            <div className="fps-tags">
-              <span>4 VS 4</span>
-              <span>SINGLE PLAYER + BOTS</span>
-              <span>FIRST TO {LIMIT}</span>
-            </div>
             <div className="fps-actions">
-              {match.winner !== null ? (
+              {liveMatch.winner !== null ? (
                 <>
                   <h2>
-                    {match.winner === 2
+                    {liveMatch.winner === 2
                       ? "DRAW"
-                      : match.winner === 0
+                      : liveMatch.winner === 0
                         ? "ALPHA WINS"
                         : "BRAVO WINS"}
                   </h2>
@@ -298,7 +389,7 @@ export default function FPSPage() {
                   </p>
                   <button
                     onClick={() => {
-                      setRuntime(new KillcamSession());
+                      setLive(new KillcamSession());
                       setStarted(false);
                     }}
                   >
@@ -307,14 +398,10 @@ export default function FPSPage() {
                 </>
               ) : (
                 <button disabled={!ready} onPointerDown={e => { if (e.pointerType === "touch") setTouchControls(true); }} onClick={start}>
-                  {!ready
-                    ? "LOADING SQUADS"
-                    : started
-                      ? "RESUME OPERATION"
-                      : "DEPLOY AS REMILIO"}{" "}
-                  →
+                  {!ready ? "LOADING SQUADS →" : started ? "RESUME OPERATION →" : "PLAY"}
                 </button>
               )}
+              {started && <button onClick={save} disabled={saving}>{saveLabel}</button>}
               <a href={withBasePath("/demo/fps/editor")}>EDIT MAP ↗</a>
             </div>
             {touchControls ? <p className="fps-touch-hint">Drag left to move · Drag right to look<br />Push the stick farther to sprint.</p> : <div className="fps-keys">
@@ -326,6 +413,7 @@ export default function FPSPage() {
               <span><kbd>C</kbd> Crouch</span>
               <span><kbd>G</kbd> Grenade</span>
               <span><kbd>R</kbd> Reload</span>
+              <span><kbd>Y</kbd> Save replay</span>
               <span><kbd>Esc</kbd> Pause</span>
             </div>}
           </section>
@@ -337,7 +425,7 @@ export default function FPSPage() {
 
 
 /** The host owns ticking and world systems; prefab nodes bind and present its session. */
-function FPSScene(props: FPSSession) {
+const FPSScene = memo(function FPSScene(props: FPSSession) {
   const muzzles = useMemo(() => new Map<number, Group>(), [props.match]);
   useLoader(FBXLoader, animationURLs);
   // Resolve assets before committing registry-backed nodes, avoiding a scene-wide
@@ -358,4 +446,4 @@ function FPSScene(props: FPSSession) {
       </MuzzleContext.Provider>
     </SessionContext.Provider>
   );
-}
+});

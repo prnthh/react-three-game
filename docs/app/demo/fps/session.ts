@@ -1,59 +1,15 @@
 /** Client sessions and the single-player loopback host. Replays never invoke authority. */
-import { connectLocalMatch } from "./fakeserver/authority";
-import { idleCommand, STEP, copySnapshot, emptySnapshot, type Command, type CommandPacket, type MatchSnapshot, type LocalMatchConnection } from "./shared/protocol";
+import { connectLocalMatch, type TickProfile } from "./fakeserver/authority";
+import { idleCommand, STEP, copySnapshot, emptySnapshot, type Command, type MatchSnapshot } from "./shared/protocol";
 
-/** Scene-facing contract; a network client can supply this without exposing its authority. */
-export interface ClientSession {
-  readonly state: MatchSnapshot;
-  readonly previous: MatchSnapshot;
-  readonly alpha: number;
-  readonly predictLook?: boolean;
-  readonly viewActorId?: number;
-  readonly viewEpoch?: number;
-  advance(dt: number, input: Command, playing: boolean, maxFrameDelta?: number): void;
-}
+import { PredictedSession, type ClientSession } from "./prediction";
+export type { ClientSession } from "./prediction";
 
-/** Local loopback uses exactly the command/snapshot boundary a transport can replace. */
-export class LocalSession implements ClientSession {
-  readonly predictLook = true;
-  readonly #connection: LocalMatchConnection;
-  readonly state = emptySnapshot();
-  readonly previous = emptySnapshot();
-  alpha = 1;
-  droppedTime = 0;
-  private accumulator = 0;
-  private sequence = 0;
-  private readonly packet: CommandPacket = { sequence: 0, command: idleCommand() };
-  constructor(seed = 317, saveFrame?: (frame: MatchSnapshot) => void, readonly viewActorId = 0) {
-    this.#connection = connectLocalMatch(seed, viewActorId, saveFrame);
-    this.#connection.readSnapshot(this.state);
-    copySnapshot(this.state, this.previous);
-  }
-  advance(dt: number, input: Command, playing: boolean, maxFrameDelta = 0.1) {
-    if (!playing || this.state.winner !== null) {
-      this.accumulator = 0; this.alpha = 1; return;
-    }
-    if (!Number.isFinite(dt) || dt < 0) return;
-    const budget = Math.min(0.25, Math.max(STEP, Number.isFinite(maxFrameDelta) ? maxFrameDelta : 0.1));
-    this.droppedTime += Math.max(0, dt - budget);
-    this.accumulator += Math.min(dt, budget);
-    while (this.accumulator >= STEP && this.state.winner === null) {
-      copySnapshot(this.state, this.previous, this.state.acknowledged);
-      this.packet.sequence = this.sequence++;
-      Object.assign(this.packet.command, input);
-      this.#connection.exchange(this.packet, this.state);
-      const player = this.state.actors.find(actor => actor.id === this.viewActorId)!;
-      if (this.previous.actors.find(actor => actor.id === this.viewActorId)!.hp <= 0 && player.hp > 0) {
-        // Reset before the next catch-up tick can submit pre-death look/actions.
-        Object.assign(input, idleCommand(), { yaw: player.yaw, pitch: player.pitch });
-      }
-      input.jump = input.reload = input.grenade = false;
-      this.accumulator -= STEP;
-    }
-    this.alpha = this.state.winner === null ? this.accumulator / STEP : 1;
+export class LocalSession extends PredictedSession {
+  constructor(seed = 317, saveFrame?: (frame: MatchSnapshot) => void, viewActorId = 0, profile?: TickProfile, recordInput?: (command: Command) => void) {
+    super(connectLocalMatch(seed, viewActorId, saveFrame, profile, recordInput), viewActorId);
   }
 }
-
 
 /** Version the authored world as well as the snapshot schema. No AI or RNG replay required. */
 export type MatchRecording = { version: 1; world: "relay-yard-v1"; step: number; frames: MatchSnapshot[] };
@@ -99,26 +55,40 @@ export class ReplaySession implements ClientSession {
 }
 
 
+export type SessionRecording = MatchRecording & {
+  seed: number; playerId: number; viewActorId: number; commands: Command[];
+};
+
+const killcamTicks = Math.round(5 / STEP);
+
 /** Local client presentation switches timelines; the live authority never rewinds. */
 export class KillcamSession implements ClientSession {
   readonly state = emptySnapshot();
   readonly previous = emptySnapshot();
   readonly #live: LocalSession;
-  private history: MatchSnapshot[] = [];
-  private historyCursor = 0;
+  private readonly frames: MatchSnapshot[] = [];
   private replay: ReplaySession | null = null;
-  private replayAge = 0;
+  private readonly commands: Command[] = [];
+  private respawnRequested = false;
+  get awaitingRespawn() { return this.replay?.finished === true; }
+  requestRespawn() {
+    if (this.awaitingRespawn && this.liveState.winner === null) this.respawnRequested = true;
+  }
   private deaths = 0;
   private killer = 0;
   private readonly neutral = idleCommand();
   viewEpoch = 0;
   alpha = 1;
-  constructor(seed = 317, readonly playerId = 0) {
+  constructor(readonly seed = 317, readonly playerId = 0, profile?: TickProfile) {
     this.#live = new LocalSession(seed, frame => {
-      this.history[this.historyCursor] = frame;
-      this.historyCursor = (this.historyCursor + 1) % 151;
-    }, playerId);
+      this.frames.push(frame);
+    }, playerId, profile, command => this.commands.push(command));
     copySnapshot(this.#live.state, this.state); copySnapshot(this.state, this.previous);
+  }
+  /** Capture a stable boundary while the live authority continues ticking. */
+  fullRecording(): SessionRecording {
+    return { ...createRecording(), seed: this.seed, playerId: this.playerId, viewActorId: this.playerId,
+      frames: this.frames.slice(), commands: this.commands.slice() };
   }
   get liveState() { return this.#live.state; }
   get killcam() { return this.replay !== null; }
@@ -129,32 +99,26 @@ export class KillcamSession implements ClientSession {
     const liveActor = this.#live.state.actors.find(actor => actor.id === this.playerId)!;
     const wasDead = liveActor.hp <= 0;
     this.neutral.yaw = liveActor.yaw; this.neutral.pitch = liveActor.pitch;
+    this.neutral.respawn = this.respawnRequested;
     this.#live.advance(dt, this.replay || liveActor.hp <= 0 ? this.neutral : input, playing, Math.min(0.1, maxFrameDelta));
     const player = this.#live.state.actors.find(actor => actor.id === this.playerId)!;
-    // Every respawn adopts the authored view and discards inputs held during death,
-    // including self-kills that never start a killcam.
-    if (wasDead && player.hp > 0)
+    if (wasDead && player.hp > 0) {
+      this.respawnRequested = false;
+      this.replay = null;
+      this.viewEpoch++;
       Object.assign(input, idleCommand(), { yaw: player.yaw, pitch: player.pitch });
-    let started = false;
+    }
     if (player.deaths > this.deaths) {
       this.deaths = player.deaths;
-      if (player.lastKiller >= 0 && player.lastKiller !== player.id) {
-        const frames = this.history.filter(f => f.tick >= this.#live.state.tick - 120).sort((a,b) => a.tick-b.tick);
-        if (frames.length > 1) {
-          this.killer = player.lastKiller;
-          this.replay = new ReplaySession({ ...createRecording(), frames });
-          this.replayAge = 0; this.viewEpoch++; started = true;
-        }
-      }
-    }
-    if (this.replay && !started) {
-      this.replay.advance(dt, this.neutral, playing);
-      if (playing) this.replayAge += Math.min(dt, 0.1);
-      // Two seconds of lead-in plus a short final hold, inside the three-second respawn.
-      if ((this.replay.finished && this.replayAge >= 2.35) || player.hp > 0) {
-        this.replay = null; this.viewEpoch++;
-        Object.assign(input, idleCommand(), { yaw: player.yaw, pitch: player.pitch });
-      }
+      // A render frame may contain several authority ticks after the lethal tick.
+      let end = this.frames.length - 1;
+      while (end > 0 && this.frames[end - 1].actors[this.playerId].deaths === player.deaths) end--;
+      const frames = this.frames.slice(Math.max(0, end - killcamTicks), end + 1);
+      this.killer = player.lastKiller >= 0 ? player.lastKiller : this.playerId;
+      this.replay = new ReplaySession({ ...createRecording(), frames });
+      this.viewEpoch++;
+    } else {
+      this.replay?.advance(dt, this.neutral, playing);
     }
     const view = this.replay ?? this.#live;
     copySnapshot(view.state, this.state, view.state.acknowledged);

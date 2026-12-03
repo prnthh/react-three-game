@@ -27,7 +27,7 @@ test('editor owns click cycling, drag rejection and scoped selection across nest
     } });
     const store = createPrefabStore({ root: { id: 'root', children: [
         { id: 'a', name: 'A', components: { probe } },
-        { id: 'b', name: 'B' },
+        { id: 'b', name: 'B', components: { probe } },
         { id: 'placement', name: 'Placement', components: { nested: { type: 'EditorNestedProbe', properties: {} } } },
     ] } });
     const canvas = { width: 100, height: 100, style: {}, addEventListener() {}, removeEventListener() {} };
@@ -37,10 +37,11 @@ test('editor owns click cycling, drag rejection and scoped selection across nest
     t.after(async () => { await act(async () => root.unmount()); });
     let click, state;
     const picks = [];
-    const onSelect = id => picks.push(id);
+    const modifiers = [];
+    const onSelect = (id, additive) => { picks.push(id); modifiers.push(additive); };
     function Capture() { click = useContext(InstanceClickContext); return null; }
-    const render = async (enabled = true, selectedId = null) => act(async () => {
-        state = root.render(h(EditorSelection, { store, selectedId, enabled, onSelect },
+    const render = async (enabled = true, selectedId = null, selectedIds) => act(async () => {
+        state = root.render(h(EditorSelection, { store, selectedId, selectedIds, enabled, onSelect },
             h(Capture), h(PrefabRoot, { store, editMode: enabled })));
     });
     await render();
@@ -64,7 +65,12 @@ test('editor owns click cycling, drag rejection and scoped selection across nest
     assert.equal(picks.at(-1), 'b', 'cycling still reaches the next hit');
     click(event([scene.getObjectByName('Nested A')]));
     assert.equal(picks.at(-1), 'placement', 'nested contents select their owning placement');
-    await render(true, 'a');
+    const shiftClick = event([b]);
+    shiftClick.nativeEvent.shiftKey = true;
+    click(shiftClick);
+    assert.equal(modifiers.at(-1), true);
+    await render(true, 'a', ['a', 'b']);
+    assert.equal(selected.get('b'), true);
     assert.equal(selected.get('a'), true);
     assert.equal(selected.get('placement/a'), false, 'nested local IDs do not inherit outer selection');
     const stableClick = click, count = picks.length, stopCount = stopped;

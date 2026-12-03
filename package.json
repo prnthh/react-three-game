@@ -51,6 +51,11 @@
 			"types": "./dist/node/index.d.ts",
 			"import": "./dist/node/index.js",
 			"default": "./dist/node/index.js"
+		},
+		"./physics": {
+			"types": "./dist/physics/index.d.ts",
+			"import": "./dist/physics/index.js",
+			"default": "./dist/physics/index.js"
 		}
 	},
 	"files": [
@@ -110,7 +115,8 @@
 		"@types/node": "^20.19.26"
 	},
 	"dependencies": {
-		"zustand": ">=5.0.14"
+		"zustand": ">=5.0.14",
+		"box3d.js": "0.1.1"
 	},
 	"bin": {
 		"rtg": "./dist/cli.js"

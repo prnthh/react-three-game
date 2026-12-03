@@ -25,7 +25,7 @@ export interface PrefabStoreState extends PrefabState {
     addChild: (parentId: string, node: GameObject) => void;
     deleteNode: (id: string) => void;
     duplicateNode: (id: string) => string | null;
-    moveNode: (draggedId: string, targetId: string, position: "before" | "inside") => void;
+    moveNode: (draggedId: string | readonly string[], targetId: string, position: "before" | "inside") => void;
 }
 
 export type PrefabStoreApi = Mutate<
@@ -214,35 +214,34 @@ export function createPrefabStore(prefab: Prefab | PrefabState): PrefabStoreApi 
             },
             moveNode: (draggedId, targetId, position) => {
                 const state = get();
-                if (draggedId === state.rootId || draggedId === targetId) return;
-                if (!state.nodesById[draggedId] || !state.nodesById[targetId]) return;
-                if (isDescendant(targetId, draggedId, state.parentIdById)) return;
+                const ids = new Set(typeof draggedId === "string" ? [draggedId] : draggedId);
+                if (!ids.size || !state.nodesById[targetId] || ids.has(state.rootId)) return;
+                for (const id of ids) {
+                    if (!state.nodesById[id] || isDescendant(targetId, id, state.parentIdById)) return;
+                }
+                const destination = position === "inside" ? targetId : state.parentIdById[targetId];
+                if (!destination) return;
 
-                const currentParentId = state.parentIdById[draggedId];
-                if (!currentParentId) return;
+                // Move selected subtrees in hierarchy order, keeping nested selections together.
+                const roots: string[] = [];
+                const visit = (id: string) => {
+                    if (ids.has(id)) roots.push(id);
+                    else for (const child of state.childIdsById[id] ?? []) visit(child);
+                };
+                if (ids.size === 1) roots.push(...ids);
+                else visit(state.rootId);
 
-                const destinationParentId = position === "inside"
-                    ? targetId
-                    : state.parentIdById[targetId];
-                if (!destinationParentId) return;
-
+                const moved = new Set(roots);
                 const nextChildIdsById = writable(state.childIdsById);
                 const nextParentIdById = writable(state.parentIdById);
-                nextParentIdById[draggedId] = destinationParentId;
-                const sourceChildren = (nextChildIdsById[currentParentId] ?? []).filter(childId => childId !== draggedId);
-                nextChildIdsById[currentParentId] = sourceChildren;
-
-                if (position === "inside") {
-                    nextChildIdsById[destinationParentId] = [...(nextChildIdsById[destinationParentId] ?? []), draggedId];
-                } else {
-                    const destinationChildren = destinationParentId === currentParentId
-                        ? [...sourceChildren]
-                        : [...(nextChildIdsById[destinationParentId] ?? [])];
-                    const targetIndex = destinationChildren.findIndex(childId => childId === targetId);
-                    if (targetIndex === -1) return;
-                    destinationChildren.splice(targetIndex, 0, draggedId);
-                    nextChildIdsById[destinationParentId] = destinationChildren;
+                for (const parent of new Set(roots.map(id => state.parentIdById[id]!))) {
+                    nextChildIdsById[parent] = state.childIdsById[parent].filter(id => !moved.has(id));
                 }
+                const children = [...(nextChildIdsById[destination] ?? [])];
+                const index = position === "inside" ? children.length : children.indexOf(targetId);
+                children.splice(index, 0, ...roots);
+                nextChildIdsById[destination] = children;
+                for (const id of roots) nextParentIdById[id] = destination;
 
                 set({
                     childIdsById: nextChildIdsById,

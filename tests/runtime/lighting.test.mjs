@@ -90,7 +90,7 @@ test('editor helper updates follow selection and release their frame subscriptio
     const document = createPrefabStore({ root: { id: 'root', children: ['SpotLight', 'PointLight', 'DirectionalLight', 'Camera'].map(type => ({
         id: type, components: { source: { type, properties: { castShadow: true } } },
     })) } });
-    const selection = id => ({ subscribe: () => () => {}, getSelectedId: () => id });
+    const selection = id => ({ subscribe: () => () => {}, isSelected: nodeId => nodeId === id });
     let store;
     const show = (editMode, id) => act(async () => {
         store = root.render(h(NodeSelectionContext.Provider, { value: selection(id) }, h(PrefabRoot, { store: document, editMode })));

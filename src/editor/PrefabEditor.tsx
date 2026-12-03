@@ -1,3 +1,4 @@
+import { beginGroupTransform } from "./groupTransform.js";
 import { SharedCanvas } from "./assets/AssetBrowser.js";
 import { resolveGameObject } from '../runtime/scene/gameObject.js';
 import { createPrefabDocumentApi } from '../core/prefabDocumentApi.js';
@@ -9,10 +10,10 @@ import { downloadURL } from '../browser/index.js';
 import { isExternalPath, withBasePath } from '../runtime/assets/assetPaths.js';
 import { OrbitControls, TransformControls, useHelper } from "@react-three/drei";
 import { createContext, startTransition, useContext, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, forwardRef, useImperativeHandle } from "react";
-import { Box3, BoxHelper, Mesh, MeshBasicMaterial, PerspectiveCamera, Plane, Vector2, Vector3 } from "three";
+import { Box3, BoxHelper, Group, Mesh, MeshBasicMaterial, PerspectiveCamera, Plane, Vector2, Vector3 } from "three";
 import type { Color, Intersection, Material, Object3D, Sprite, Texture } from "three";
 import { useFrame, useThree, type RootState } from "@react-three/fiber";
-import { findComponentEntry } from "../core/types.js";
+import { getNextComponentKey } from "../core/ComponentRegistry.js";
 import type { GameObject, Prefab } from "../core/types.js";
 import GameCanvas from "../runtime/GameCanvas.js";
 import PrefabRoot from "../runtime/prefabs/PrefabRoot.js";
@@ -75,24 +76,25 @@ function createModelNode(filename: string, name: string) {
     return createNode(name, { model: { type: 'Model', properties: { filename } } });
 }
 
-function offsetNodePosition(node: GameObject, offset: Vec3): GameObject {
-    const transformEntry = findComponentEntry(node, 'Transform');
-    const key = transformEntry?.[0] ?? 'transform';
-    const component = transformEntry?.[1] ?? { type: 'Transform', properties: {} };
-    const position = component.properties.position ?? [0, 0, 0];
+type TransformProperties = Partial<Record<'position' | 'rotation' | 'scale', Vec3>>;
+
+function updateTransform(node: GameObject, patch: (current: TransformProperties) => TransformProperties): GameObject {
+    const entry = Object.entries(node.components ?? {}).find(([, component]) => component?.type === 'Transform');
+    const key = entry?.[0] ?? getNextComponentKey(node, 'Transform');
+    const properties = entry?.[1]?.properties ?? {};
     return {
         ...node,
         components: {
             ...node.components,
-            [key]: {
-                ...component,
-                properties: {
-                    ...component.properties,
-                    position: [position[0] + offset[0], position[1] + offset[1], position[2] + offset[2]],
-                },
-            },
+            [key]: { type: 'Transform', properties: { ...properties, ...patch(properties) } },
         },
     };
+}
+
+function offsetNodePosition(node: GameObject, offset: Vec3): GameObject {
+    return updateTransform(node, ({ position = [0, 0, 0] }) => ({
+        position: [position[0] + offset[0], position[1] + offset[1], position[2] + offset[2]],
+    }));
 }
 
 function DropPreview({ previewRef }: { previewRef: React.RefObject<Sprite | null>; }) {
@@ -236,7 +238,9 @@ export type PrefabEditorProviderProps = Omit<PrefabEditorProps, 'showUI' | 'canv
 function useEditorState({ basePath = "", prefab, mode: providedMode = PrefabEditorMode.Edit, onPointerEvent, enableWindowDrop = true, importModel, agentTools = true, onSaveScene, onResetScene }: PrefabEditorProviderProps) {
     const [mode, setMode] = useState<PrefabEditorMode>(providedMode);
     const [runtimeVersion, setRuntimeVersion] = useState(0);
-    const [selectedId, setSelectedId] = useState<string | null>(null);
+    const [selectedIds, setSelectedIds] = useState<string[]>([]);
+    const selectedId = selectedIds.at(-1) ?? null;
+    const setSelectedId = useCallback((id: string | null) => setSelectedIds(id === null ? [] : [id]), []);
     const [transformMode, setTransformMode] = useState<"translate" | "rotate" | "scale">("translate");
     const [scaleSnap, setScaleSnap] = useState(0);
     const [positionSnap, setPositionSnap] = useState(0.5);
@@ -271,9 +275,8 @@ function useEditorState({ basePath = "", prefab, mode: providedMode = PrefabEdit
         });
         return () => { active = false; };
     }, [basePath]);
-    const detachTransformControls = useCallback(() => {
-        transformControlsRef.current?.detach();
-    }, []);
+    const activeTransform = useRef<(() => void) | null>(null);
+    const cancelTransform = useCallback(() => activeTransform.current?.(), []);
 
     const prefabValue = useMemo(() => createPrefabApi(prefabStore, prefabRegistry, basePath), [basePath, prefabRegistry, prefabStore]);
     const document = useMemo(() => createPrefabDocumentApi(prefabStore), [prefabStore]);
@@ -283,15 +286,20 @@ function useEditorState({ basePath = "", prefab, mode: providedMode = PrefabEdit
     useLayoutEffect(() => history.connect(), [history]);
     useLayoutEffect(() => history.setEnabled(isEditMode), [history, isEditMode]);
 
-    const setSelection = useCallback((nodeId: string | null) => {
+    const setSelection = useCallback((nodeId: string | null, additive = false) => {
         if (editorTools.getSnapshot()) return;
         const nextNode = nodeId ? prefabStore.getState().nodesById[nodeId] : null;
         if (nextNode?.locked) {
             return;
         }
 
-        setSelectedId(nodeId);
-    }, [prefabStore, editorTools]);
+        const root = prefabStore.getState().rootId;
+        if (additive && nodeId && nodeId !== root) {
+            setSelectedIds(ids => ids.includes(nodeId)
+                ? ids.filter(id => id !== nodeId)
+                : [...ids.filter(id => id !== root), nodeId]);
+        } else setSelectedId(nodeId);
+    }, [prefabStore, editorTools, setSelectedId]);
 
     const updateMode = useCallback((nextMode: PrefabEditorMode) => {
         if (nextMode === PrefabEditorMode.Play) { setSelectedId(null); editorTools.end(); }
@@ -301,11 +309,11 @@ function useEditorState({ basePath = "", prefab, mode: providedMode = PrefabEdit
     const resetScene = useCallback(async () => {
         editorTools.end();
         await onResetScene?.();
-        detachTransformControls();
+        cancelTransform();
         setSelectedId(null);
         setRuntimeVersion(version => version + 1);
         await new Promise<void>(resolve => requestAnimationFrame(() => requestAnimationFrame(() => resolve())));
-    }, [detachTransformControls, onResetScene, editorTools]);
+    }, [cancelTransform, onResetScene, editorTools]);
 
     const toggleMode = () => {
         startTransition(() => updateMode(isEditMode ? PrefabEditorMode.Play : PrefabEditorMode.Edit));
@@ -313,11 +321,11 @@ function useEditorState({ basePath = "", prefab, mode: providedMode = PrefabEdit
 
     const loadPrefab = useCallback((nextPrefab: Prefab) => {
         editorTools.end();
-        detachTransformControls();
+        cancelTransform();
         prefabStore.getState().replacePrefab(nextPrefab);
         setSelectedId(null);
         history.clear();
-    }, [detachTransformControls, history, prefabStore, editorTools]);
+    }, [cancelTransform, history, prefabStore, editorTools]);
 
     useLayoutEffect(() => {
         if (providedPrefabRef.current === prefab) return;
@@ -329,29 +337,22 @@ function useEditorState({ basePath = "", prefab, mode: providedMode = PrefabEdit
         updateMode(providedMode);
     }, [providedMode, updateMode]);
 
-    useEffect(() => {
-        if (!selectedId) return;
-
-        const unsubscribe = prefabStore.subscribe(
-            state => Boolean(state.nodesById[selectedId]),
-            exists => {
-                if (!exists) setSelectedId(null);
-            },
-        );
-
-        return () => unsubscribe();
-    }, [prefabStore, selectedId]);
+    useEffect(() => prefabStore.subscribe(
+        state => state.nodesById,
+        nodes => setSelectedIds(ids => ids.every(id => nodes[id] && !nodes[id].locked)
+            ? ids : ids.filter(id => nodes[id] && !nodes[id].locked)),
+    ), [prefabStore]);
 
     const undo = useCallback(() => {
         editorTools.cancelInteraction();
-        detachTransformControls();
+        cancelTransform();
         history.undo();
-    }, [detachTransformControls, history, editorTools]);
+    }, [cancelTransform, history, editorTools]);
     const redo = useCallback(() => {
         editorTools.cancelInteraction();
-        detachTransformControls();
+        cancelTransform();
         history.redo();
-    }, [detachTransformControls, history, editorTools]);
+    }, [cancelTransform, history, editorTools]);
 
     useEffect(() => {
         if (!isEditMode) return;
@@ -383,31 +384,15 @@ function useEditorState({ basePath = "", prefab, mode: providedMode = PrefabEdit
         focusCameraOnObject(object, camera, controls.target, () => controls.update?.());
     }, [getObject, editorTools]);
 
-    const handleTransformChange = () => {
-        if (!selectedId) return;
-
-        const object = getObject(selectedId);
-        if (!object) return;
-
-        const position = object.position.toArray();
-        const rotation = [object.rotation.x, object.rotation.y, object.rotation.z];
-        const scale = object.scale.toArray();
-
-        update(selectedId, node => {
-            const entry = findComponentEntry(node, "Transform");
-            const key = entry?.[0] ?? "transform";
-            return {
-                ...node,
-                components: {
-                    ...node.components,
-                    [key]: {
-                        type: "Transform",
-                        properties: { position, rotation, scale },
-                    },
-                },
-            };
-        });
-    };
+    const saveTransforms = (targets: { id: string; object: Object3D }[]) => document.batch(() => {
+        for (const { id, object } of targets) {
+            update(id, node => updateTransform(node, () => ({
+                position: object.position.toArray(),
+                rotation: [object.rotation.x, object.rotation.y, object.rotation.z],
+                scale: object.scale.toArray(),
+            })));
+        }
+    });
 
     const toRootLocalPosition = useCallback((worldPosition: Vector3): Vec3 => {
         const point = worldPosition.clone();
@@ -635,7 +620,7 @@ function useEditorState({ basePath = "", prefab, mode: providedMode = PrefabEdit
         },
         selectedId: () => selectedId,
         transaction: history.transaction,
-        beforeCommit: () => { editorTools.cancelInteraction(); detachTransformControls(); },
+        beforeCommit: () => { editorTools.cancelInteraction(); cancelTransform(); },
         undo, redo,
         history: history.getSnapshot,
         canSave: () => Boolean(onSaveScene),
@@ -770,11 +755,11 @@ function useEditorState({ basePath = "", prefab, mode: providedMode = PrefabEdit
     return {
         basePath, prefabStore, prefabValue, sceneValue, editorRefValue, runtimeRef, runtimeVersion, resetScene,
         editorTools, activeTool, agentTools,
-        isEditMode, selectedId, setSelection, onPointerEvent, getRoot,
+        isEditMode, selectedIds, selectedId, setSelection, onPointerEvent, getRoot,
         canvasStateRef, dropPreviewRef, controlsRef, transformControlsRef,
         transformMode, setTransformMode, scaleSnap, setScaleSnap,
         positionSnap, setPositionSnap, rotationSnap, setRotationSnap,
-        handleFocusNode, handleTransformChange, toggleMode, canUndo, canRedo,
+        handleFocusNode, saveTransforms, activeTransform, toggleMode, canUndo, canRedo,
     };
 }
 
@@ -811,13 +796,111 @@ export const PrefabEditorProvider = forwardRef<PrefabEditorRef, PrefabEditorProv
     </GameEventsProvider>;
 });
 
+function SelectionControls({ object, space, onStart, onPreview, onCancel, onCommit }: {
+    object: Object3D;
+    space: 'world' | 'local';
+    onStart?: () => void;
+    onPreview?: () => void;
+    onCancel?: () => void;
+    onCommit: () => void;
+}) {
+    const { activeTransform, controlsRef, transformControlsRef, selectedIds,
+        transformMode, positionSnap, rotationSnap, scaleSnap } = useEditorStateContext();
+    const [version, setVersion] = useState(0);
+    const changed = useRef(false);
+    useLayoutEffect(() => () => activeTransform.current?.(), [activeTransform, selectedIds, transformMode, object]);
+
+    return <TransformControls key={version} ref={transformControlsRef} object={object}
+        mode={transformMode} space={space}
+        translationSnap={positionSnap > 0 ? positionSnap : undefined}
+        rotationSnap={rotationSnap > 0 ? rotationSnap : undefined}
+        scaleSnap={scaleSnap > 0 ? scaleSnap : undefined}
+        onMouseDown={() => {
+            const controls = transformControlsRef.current;
+            onStart?.();
+            changed.current = false;
+            activeTransform.current = () => {
+                activeTransform.current = null;
+                controls?.reset();
+                onCancel?.();
+                controls?.detach();
+                if (controlsRef.current) controlsRef.current.enabled = true;
+                // A cancelled pointer sequence needs fresh controls for the next drag.
+                setVersion(value => value + 1);
+            };
+        }}
+        onObjectChange={() => {
+            if (!activeTransform.current) return;
+            changed.current = true;
+            onPreview?.();
+        }}
+        onMouseUp={() => {
+            if (!activeTransform.current) return;
+            activeTransform.current = null;
+            if (changed.current) onCommit();
+            else onCancel?.();
+        }}
+    />;
+}
+
+function GroupGizmo() {
+    const { selectedIds, prefabValue, getRoot, transformControlsRef,
+        transformMode, saveTransforms } = useEditorStateContext();
+    const [pivot] = useState(() => new Group());
+    const drag = useRef<ReturnType<typeof beginGroupTransform>>(null);
+    const point = useMemo(() => new Vector3(), []);
+
+    // Track the selection while idle, including inspector edits, undo and late mounts.
+    useFrame(() => {
+        if (drag.current || !pivot.parent) return;
+        pivot.position.set(0, 0, 0);
+        let count = 0;
+        for (const id of selectedIds) {
+            const object = prefabValue.getObject(id);
+            if (!object || !isObjectAttachedToRoot(getRoot(), object)) break;
+            pivot.position.add(object.getWorldPosition(point));
+            count++;
+        }
+        const controls = transformControlsRef.current;
+        if (!controls) return;
+        if (count !== selectedIds.length) { controls.detach(); return; }
+        pivot.parent.worldToLocal(pivot.position.multiplyScalar(1 / count));
+        pivot.quaternion.identity();
+        pivot.scale.setScalar(1);
+        if (!controls.visible) controls.attach(pivot);
+    });
+    return <>
+        <primitive object={pivot} />
+        {selectedIds.map(id => <RegisteredObject key={id} id={id} prefab={prefabValue}>
+            {object => <SelectionHelper object={object} />}
+        </RegisteredObject>)}
+        <SelectionControls object={pivot} space="world"
+            onStart={() => {
+                const targets = selectedIds.flatMap(id => {
+                    const object = prefabValue.getObject(id);
+                    return object && isObjectAttachedToRoot(getRoot(), object) ? [{ id, object }] : [];
+                });
+                if (targets.length === selectedIds.length) drag.current = beginGroupTransform(targets, pivot);
+            }}
+            onPreview={() => drag.current?.preview(transformMode)}
+            onCancel={() => {
+                drag.current?.restore();
+                drag.current = null;
+            }}
+            onCommit={() => {
+                if (drag.current) saveTransforms(drag.current.roots);
+                drag.current = null;
+            }}
+        />
+    </>;
+}
+
 /** R3F content: mount inside your GameCanvas. */
 export function PrefabEditorScene({ children }: { children?: React.ReactNode; }) {
     const {
-        basePath, prefabStore, prefabValue, sceneValue, isEditMode, selectedId, runtimeVersion,
+        basePath, prefabStore, prefabValue, sceneValue, isEditMode, selectedIds, selectedId, runtimeVersion,
         setSelection, onPointerEvent, getRoot, canvasStateRef,
-        dropPreviewRef, controlsRef, transformControlsRef, transformMode,
-        positionSnap, rotationSnap, scaleSnap, handleTransformChange, activeTool,
+        dropPreviewRef, controlsRef, transformMode, saveTransforms, activeTool,
     } = useEditorStateContext();
     const get = useThree(state => state.get);
     const ToolViewport = activeTool?.definition.Viewport;
@@ -843,7 +926,7 @@ export function PrefabEditorScene({ children }: { children?: React.ReactNode; })
     }, [get, isEditMode, setSelection]);
     return <>
         {isEditMode ? <gridHelper args={[10, 10]} position={[0, -0.001, 0]} /> : null}
-        <EditorSelection key={runtimeVersion} store={prefabStore} selectedId={selectedId} enabled={isEditMode} onSelect={setSelection}>
+        <EditorSelection key={runtimeVersion} store={prefabStore} selectedIds={selectedIds} enabled={isEditMode} onSelect={setSelection}>
             <PrefabRoot
                 store={prefabStore}
                 editMode={isEditMode}
@@ -861,20 +944,16 @@ export function PrefabEditorScene({ children }: { children?: React.ReactNode; })
                 <OrbitControls ref={controlsRef} camera={editorCamera} enableDamping={false} makeDefault />
                 <EditorCameraKeyboardControls controlsRef={controlsRef} />
                 {ToolViewport && <ToolViewport key={activeTool!.key} camera={editorCamera} controlsRef={controlsRef} />}
-                {selectedId && !activeTool && (
+                {selectedIds.length > 1 && !activeTool && <GroupGizmo />}
+                {selectedIds.length === 1 && selectedId && !activeTool && (
                     <RegisteredObject id={selectedId} prefab={prefabValue}>
                         {object => isObjectAttachedToRoot(getRoot(), object) ? (
                             <>
                                 <SelectionHelper object={object} />
-                                <TransformControls
-                                    ref={transformControlsRef}
+                                <SelectionControls
                                     object={object}
-                                    mode={transformMode}
                                     space={transformMode === "translate" ? "world" : "local"}
-                                    onMouseUp={handleTransformChange}
-                                    translationSnap={positionSnap > 0 ? positionSnap : undefined}
-                                    rotationSnap={rotationSnap > 0 ? rotationSnap : undefined}
-                                    scaleSnap={scaleSnap > 0 ? scaleSnap : undefined}
+                                    onCommit={() => saveTransforms([{ id: selectedId, object }])}
                                 />
                             </>
                         ) : null}
@@ -887,7 +966,7 @@ export function PrefabEditorScene({ children }: { children?: React.ReactNode; })
 
 /** HTML controls: mount beside the canvas under the same provider. */
 export function PrefabEditorPanel({ sceneApiGuideUrl, sceneToolsPanel }: { sceneApiGuideUrl?: string; sceneToolsPanel?: React.ReactNode } = {}) {
-    const { isEditMode, toggleMode, resetScene, selectedId, setSelection, canUndo, canRedo, activeTool, agentTools } = useEditorStateContext();
+    const { isEditMode, toggleMode, resetScene, transformMode, setTransformMode, selectedIds, selectedId, setSelection, canUndo, canRedo, activeTool, agentTools } = useEditorStateContext();
     const ToolPanel = activeTool?.definition.Panel;
     return (
         <>
@@ -900,6 +979,12 @@ export function PrefabEditorPanel({ sceneApiGuideUrl, sceneToolsPanel }: { scene
                     justifyContent: "center",
                 }}
             >
+                {isEditMode && selectedId && !activeTool && (["translate", "rotate", "scale"] as const).map(mode =>
+                    <button key={mode} type="button" aria-pressed={mode === transformMode}
+                        style={{ ...base.btn, fontWeight: mode === transformMode ? 700 : 400 }}
+                        onClick={() => setTransformMode(mode)}>
+                        {{ translate: "Move", rotate: "Rotate", scale: "Scale" }[mode]}
+                    </button>)}
                 <button type="button" style={base.btn} disabled={!!activeTool} onClick={toggleMode} aria-label={isEditMode ? "Play" : "Edit"}>
                     {isEditMode ? "▶" : "⏸"}
                 </button>
@@ -907,6 +992,7 @@ export function PrefabEditorPanel({ sceneApiGuideUrl, sceneToolsPanel }: { scene
             </div>
             {isEditMode && (ToolPanel ? <ToolPanel key={activeTool!.key} canUndo={canUndo} canRedo={canRedo} /> :
                 <EditorUI
+                    selectedIds={selectedIds}
                     selectedId={selectedId}
                     setSelectedId={setSelection}
                     canUndo={canUndo}

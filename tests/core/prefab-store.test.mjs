@@ -14,6 +14,27 @@ const fixture = () => {
     return { store, history, disconnect, api };
 };
 
+test('group drops preserve hierarchy order, reject cycles and undo together', async () => {
+    const { store, history, disconnect, api } = fixture();
+    api.add({ id: 'a', children: [{ id: 'leaf' }] });
+    api.add({ id: 'b' });
+    api.add({ id: 'destination', children: [{ id: 'marker' }] });
+    await tick();
+    const group = ['b', 'leaf', 'a'];
+    const before = store.getState();
+    api.move(group, 'leaf', 'inside');
+    assert.equal(store.getState(), before);
+
+    api.move(group, 'marker', 'before');
+    assert.deepEqual(store.getState().childIdsById.destination, ['a', 'b', 'marker']);
+    assert.equal(store.getState().parentIdById.leaf, 'a');
+    history.undo();
+    assert.deepEqual(store.getState().childIdsById.root, ['a', 'b', 'destination']);
+    api.move(group, 'destination', 'inside');
+    assert.deepEqual(store.getState().childIdsById.destination, ['marker', 'a', 'b']);
+    disconnect();
+});
+
 test('API and direct store edits use the same undo history, including synchronous multi-action edits', async () => {
     const { store, history, disconnect, api } = fixture();
     api.add({ id: 'child', components: { material: { type: 'Material', properties: { name: 'concrete', color: '#888' } } } });

@@ -1,5 +1,5 @@
 import { useEffect, useRef, type RefObject, type PointerEvent } from "react";
-import type { Command } from "../shared/protocol";
+import { pressAimOrSprint, type Command } from "../shared/protocol";
 
 type TouchAction = "fire" | "aim" | "crouch" | "jump" | "reload" | "grenade";
 const touchActions: { key: TouchAction; label: string; held?: boolean }[] = [
@@ -10,7 +10,7 @@ const touchActions: { key: TouchAction; label: string; held?: boolean }[] = [
 ];
 export function TouchControls({ input, onPause }: { input: RefObject<Command>; onPause: () => void }) {
   const stick = useRef<HTMLDivElement>(null), knob = useRef<HTMLDivElement>(null);
-  const gestures = useRef(new Map<number, { kind: "move" | "look"; x: number; y: number }>());
+  const gestures = useRef(new Map<number, { kind: "move" | "look"; x: number; y: number; sprintZone?: boolean }>());
   const held = useRef(new Map<number, TouchAction>());
   useEffect(() => () => {
     input.current.forward = input.current.right = 0;
@@ -28,7 +28,11 @@ export function TouchControls({ input, onPause }: { input: RefObject<Command>; o
       input.current.right = distance < 6 ? 0 : dx * scale / radius;
       input.current.forward = distance < 6 ? 0 : -dy * scale / radius;
       // Hysteresis avoids toggling sprint at the edge of the thumb travel.
-      input.current.sprint = distance > (input.current.sprint ? 38 : 44);
+      const sprintZone = distance > (gesture.sprintZone ? 38 : 44)
+        && input.current.forward > 0.5 && input.current.forward >= Math.abs(input.current.right);
+      if (sprintZone && !gesture.sprintZone) pressAimOrSprint(input.current, "sprint");
+      if (!sprintZone && gesture.sprintZone) input.current.sprint = false;
+      gesture.sprintZone = sprintZone;
       if (stick.current) stick.current.dataset.sprinting = String(input.current.sprint);
       if (knob.current) knob.current.style.transform = `translate(${dx * scale}px, ${dy * scale}px)`;
     } else {
@@ -59,6 +63,7 @@ export function TouchControls({ input, onPause }: { input: RefObject<Command>; o
     gestures.current.set(event.pointerId, { kind, x: event.clientX, y: event.clientY });
     if (kind === "move" && stick.current && knob.current) {
       stick.current.hidden = false;
+      stick.current.dataset.sprinting = "false";
       stick.current.style.left = `${event.clientX - bounds.left}px`;
       stick.current.style.top = `${event.clientY - bounds.top}px`;
       knob.current.style.transform = "translate(0, 0)";
@@ -70,7 +75,10 @@ export function TouchControls({ input, onPause }: { input: RefObject<Command>; o
         onPointerDown={event => {
           event.stopPropagation(); event.preventDefault();
           event.currentTarget.setPointerCapture(event.pointerId);
-          input.current[action.key] = true;
+          if (action.key === "aim") {
+            pressAimOrSprint(input.current, "aim");
+            if (stick.current) stick.current.dataset.sprinting = "false";
+          } else input.current[action.key] = true;
           if (action.held) held.current.set(event.pointerId, action.key);
         }} onPointerUp={releaseAction} onPointerCancel={releaseAction} onLostPointerCapture={releaseAction}>
         {action.label}

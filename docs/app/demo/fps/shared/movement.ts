@@ -1,5 +1,6 @@
 import { physics } from "./world";
-import { STANCE_TIMING, THROW_DURATION, THROW_RELEASE, crouchOffset, type ClientActor, type Command } from "./protocol";
+import { STANCE_TIMING, THROW_DURATION, THROW_RELEASE, MOVEMENT, RIFLE } from "./tuning";
+import { crouchOffset, type ClientActor, type Command } from "./protocol";
 
 function approachStance(amount: number, active: boolean, dt: number, enter: number, exit: number) {
   return active ? Math.min(1, amount + dt / enter) : Math.max(0, amount - dt / exit);
@@ -10,9 +11,9 @@ function updateCrouch(a: ClientActor, command: Command, dt: number) {
   a.crouchAmount = approachStance(a.crouchAmount, a.crouching, dt, STANCE_TIMING.crouch, STANCE_TIMING.stand);
 }
 
-function updateAim(a: ClientActor, command: Command, dt: number) {
+function updateAim(a: ClientActor, command: Command, sprint: boolean, dt: number) {
   const weaponBusy = a.throwing > 0 || a.reload > 0;
-  a.aiming = command.aim && !weaponBusy;
+  a.aiming = command.aim && !sprint && !weaponBusy;
   a.aimAmount = approachStance(a.aimAmount, a.aiming, dt, STANCE_TIMING.aimIn, STANCE_TIMING.aimOut);
 }
 
@@ -21,14 +22,17 @@ function fullyStanding(a: ClientActor) {
 }
 
 /** One set of movement restrictions for human inputs, bot commands and future prediction. */
-function movementSpeed(a: ClientActor, command: Command) {
-  const canSprint = command.forward > 0.5 && command.forward >= Math.abs(command.right)
-    && fullyStanding(a) && a.aimAmount === 0 && !command.aim && !command.fire
-    && a.reload === 0 && a.throwing === 0;
-  if (command.sprint && canSprint) return 7;
-  // Speed follows stance progress instead of snapping on the first input tick.
-  return Math.min(4.6 + (1.8 - 4.6) * a.crouchAmount,
-    4.6 + (2.7 - 4.6) * a.aimAmount, a.throwing > 0 ? 2.7 : 4.6);
+function wantsSprint(a: ClientActor, command: Command) {
+  return command.sprint && command.forward > 0.5 && command.forward >= Math.abs(command.right)
+    && fullyStanding(a) && !command.fire && a.reload === 0 && a.throwing === 0;
+}
+
+function movementSpeed(a: ClientActor, sprint: boolean) {
+  const { runSpeed, walkSpeed, sprintSpeed } = MOVEMENT;
+  if (sprint && a.aimAmount === 0) return sprintSpeed;
+  const aimed = runSpeed + (walkSpeed - runSpeed) * a.aimAmount;
+  const crouched = runSpeed + (walkSpeed * MOVEMENT.crouchWalkMultiplier - runSpeed) * a.crouchAmount;
+  return Math.min(aimed, crouched, a.throwing > 0 ? walkSpeed * MOVEMENT.throwWalkMultiplier : runSpeed);
 }
 
 type MovementEvents = { startThrow(): void; releaseThrow(): void };
@@ -46,7 +50,7 @@ function updateActorWeapons(a: ClientActor, command: Command, dt: number, events
       events?.releaseThrow();
     }
   }
-  if (command.reload && a.throwing === 0 && a.ammo < 30 && a.reload === 0) a.reload = 1.7;
+  if (command.reload && a.throwing === 0 && a.ammo < RIFLE.magazineSize && a.reload === 0) a.reload = RIFLE.reloadSeconds;
 }
 
 export function stepMovement(a: ClientActor, command: Command, dt: number, events?: MovementEvents) {
@@ -56,24 +60,25 @@ export function stepMovement(a: ClientActor, command: Command, dt: number, event
     a.reload -= dt;
     if (a.reload <= 0) {
       a.reload = 0;
-      a.ammo = 30;
+      a.ammo = RIFLE.magazineSize;
     }
   }
   updateCrouch(a, command, dt);
   updateActorWeapons(a, command, dt, events);
-  updateAim(a, command, dt);
-  const speed = movementSpeed(a, command);
+  const sprint = wantsSprint(a, command);
+  updateAim(a, command, sprint, dt);
+  const speed = movementSpeed(a, sprint);
   const norm = Math.max(1, Math.hypot(command.forward, command.right));
   const sin = Math.sin(command.yaw), cos = Math.cos(command.yaw);
   const vx = ((-sin * command.forward + cos * command.right) * speed) / norm;
   const vz = ((-cos * command.forward - sin * command.right) * speed) / norm;
   const beforeX = a.x, beforeZ = a.z;
-  if (command.jump && fullyStanding(a) && a.grounded) a.vy = 4;
-  a.vy -= 12 * dt;
+  if (command.jump && fullyStanding(a) && a.grounded) a.vy = MOVEMENT.jumpSpeed;
+  a.vy -= MOVEMENT.gravity * dt;
   const motion = physics.move([a.x, a.y, a.z], 1.8 - crouchOffset(a), [vx, a.vy, vz], dt);
   [a.x, a.y, a.z] = motion.position;
   a.vy = motion.velocity[1]; a.grounded = motion.grounded;
   a.speed = Math.hypot(a.x - beforeX, a.z - beforeZ) / dt;
-  a.moving = a.speed > 0.12;
+  a.moving = a.speed > MOVEMENT.idleSpeed;
 }
 

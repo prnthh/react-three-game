@@ -2,7 +2,7 @@ import { useContext, useEffect, useMemo, useRef } from "react";
 import { useFrame, useThree } from "@react-three/fiber";
 import { Group, PerspectiveCamera, Quaternion } from "three";
 import { useComponentActive, useGameObject, type Component, type ComponentViewProps } from "react-three-game/viewer";
-import { eyeHeight, aimPitch, THROW_DURATION, THROW_RELEASE, type Command, type MatchSnapshot as Match } from "../shared/protocol";
+import { deathProgress, eyeHeight, aimPitch, THROW_DURATION, THROW_RELEASE, type Command, type MatchSnapshot as Match } from "../shared/protocol";
 import type { ClientSession } from "../session";
 import { interpolateYaw } from "../animation";
 import { SessionContext, useManagedSession } from "./SessionSystems";
@@ -43,11 +43,14 @@ function PlayerPresentation({
     object.position.set(previous.x + (a.x - previous.x) * alpha,
       previous.y + eyeHeight(previous) + (a.y + eyeHeight(a) - previous.y - eyeHeight(previous)) * alpha,
       previous.z + (a.z - previous.z) * alpha);
+    const fall = a.hp <= 0 ? deathProgress(a.respawn) : 0;
+    const settled = fall * fall * (3 - 2 * fall);
+    object.position.y -= (eyeHeight(a) - 0.3) * settled;
     // Immediate raw look is the only live prediction here. Replays ignore device input.
     const yaw = runtime.predictLook === false ? interpolateYaw(previous.yaw, a.yaw, alpha) : input.current.yaw;
     const pitch = aimPitch(runtime.predictLook === false ? previous.pitch + (a.pitch - previous.pitch) * alpha : input.current.pitch,
       previous.recoilPitch + (a.recoilPitch - previous.recoilPitch) * alpha);
-    object.rotation.set(pitch, yaw, 0, "YXZ");
+    object.rotation.set(pitch * (1 - settled), yaw, -0.48 * settled, "YXZ");
     if (object.parent) {
       object.parent.updateWorldMatrix(true, false);
       object.parent.worldToLocal(object.position);

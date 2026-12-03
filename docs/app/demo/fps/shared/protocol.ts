@@ -1,31 +1,20 @@
 /** Shared commands, snapshot data and presentation math. No server runtime imports. */
 import type { Vec } from "./map";
 
-export const LIMIT = 40,
-  DURATION = 300,
-  STEP = 1 / 60;
-export const HEALTH_RULES = {
-  max: 100, respawnDelay: 3, spawnShield: 1.5, regenDelay: 5, regenPerSecond: 25,
-};
-export const THROW_DURATION = 2.2, THROW_RELEASE = 0.8;
-export const STANCE_TIMING = { crouch: 0.16, stand: 0.14, aimIn: 0.16, aimOut: 0.12 };
+import { HEALTH_RULES, DEATH_DURATION, GAITS, MOVEMENT } from "./tuning";
+export { LIMIT, DURATION, STEP, HEALTH_RULES, DEATH_DURATION, THROW_DURATION, THROW_RELEASE, STANCE_TIMING, GAITS } from "./tuning";
+export const deathProgress = (respawn: number) => Math.min(1, Math.max(0, (HEALTH_RULES.respawnDelay - respawn) / DEATH_DURATION));
 export const crouchOffset = (a: { crouching: boolean; crouchAmount?: number }) =>
   0.55 * (a.crouchAmount ?? (a.crouching ? 1 : 0));
 export const eyeHeight = (a: { crouching: boolean; crouchAmount?: number }) => 1.5 - crouchOffset(a);
 export const aimPitch = (input: number, recoil: number) => Math.max(-1.4, Math.min(1.4, input + recoil));
-/** Shared timing data; no renderer dependency. Contact events are saved with authority state. */
-export const GAITS = {
-  idle: { duration: 8.333333015441895, speed: 1, contacts: [] as number[] },
-  walk: { duration: 1.0333333015441895, speed: 4.6, contacts: [0.33, 0.83] },
-  run: { duration: 0.6333333253860474, speed: 7, contacts: [0.32, 0.82] },
-};
 export type GaitState = { state: keyof typeof GAITS; phase: number; steps: number };
 export function advanceGait(gait: GaitState, speed: number, dt: number) {
-  const state = speed < 0.12 ? "idle" : speed > (gait.state === "run" ? 4.9 : 5.2) ? "run" : "walk";
+  const state = speed < MOVEMENT.idleSpeed ? "idle" : speed > (gait.state === "run" ? MOVEMENT.leaveRunSpeed : MOVEMENT.enterRunSpeed) ? "run" : "walk";
   if (state !== gait.state && (state === "idle" || gait.state === "idle")) gait.phase = 0;
   gait.state = state;
   const definition = GAITS[state];
-  const rate = state === "idle" ? 1 : Math.max(0.35, Math.min(1.6, speed / definition.speed));
+  const rate = state === "idle" ? 1 : speed / definition.speed;
   const start = gait.phase, end = start + Math.max(0, Math.min(dt, 0.1)) * rate / definition.duration;
   for (const marker of definition.contacts) gait.steps += Math.floor(end - marker) - Math.floor(start - marker);
   gait.phase = end % 1;
@@ -88,6 +77,11 @@ export const idleCommand = (): Command => ({
   jump: false,
   aim: false,
 });
+/** Resolve competing human input on press, before commands are sampled for a tick. */
+export function pressAimOrSprint(command: Command, action: "aim" | "sprint") {
+  command.aim = action === "aim";
+  command.sprint = action === "sprint";
+}
 /** Shared input limits for any controller; buffering edges is a transport concern. */
 export function copyCommand(input: Command, out: Command, bufferEdges = false): boolean {
   if (!input || ![input.forward, input.right, input.yaw, input.pitch].every(Number.isFinite)) return false;

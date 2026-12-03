@@ -1,6 +1,7 @@
 import { BotController, routeTo } from "../app/demo/fps/fakeserver/bot/controller.ts";
 import { MatchAuthority } from "../app/demo/fps/fakeserver/authority.ts";
-import { copySnapshot, emptySnapshot } from "../app/demo/fps/shared/protocol.ts";
+import { copySnapshot, emptySnapshot, pressAimOrSprint } from "../app/demo/fps/shared/protocol.ts";
+import { MOVEMENT } from "../app/demo/fps/shared/tuning.ts";
 import test from "node:test";
 import assert from "node:assert/strict";
 import {
@@ -11,7 +12,7 @@ import {
   idleCommand,
   blocked,
   LIMIT,
-  advanceGait,
+  advanceGait, GAITS,
 } from "../app/demo/fps/fakeserver/match.ts";
 
 // Exercise shared rules with one input controller and deterministic bot controllers.
@@ -102,11 +103,17 @@ test("seeded bots navigate, score and finish a repeatable full match", () => {
     b = createMatch();
   const actors = a.actors, shots = a.shots, feed = a.feed;
   const references = a.actors.slice();
+  const runners = new Set();
   for (let i = 0; i < 18000; i++) {
     const headings = a.actors.map((actor) => [actor.yaw, actor.hp]);
     stepMatch(a, idleCommand());
     stepMatch(b, idleCommand());
     for (const actor of a.actors.slice(1)) {
+      if (actor.grounded && actor.hp > 0 && actor.speed > MOVEMENT.runSpeed + 1e-4) {
+        assert.equal(actor.gait.state, "run");
+        runners.add(actor.id);
+        assert.equal(actor.aimAmount, 0, "bots lower their sights before sprinting");
+      }
       const [yaw, hp] = headings[actor.id];
       if (hp > 0 && actor.hp > 0) {
         const turn = Math.abs(Math.atan2(Math.sin(actor.yaw - yaw), Math.cos(actor.yaw - yaw)));
@@ -114,6 +121,7 @@ test("seeded bots navigate, score and finish a repeatable full match", () => {
       }
     }
   }
+  assert.equal(runners.size, 7, "each bot sprints during the match");
   assert.deepEqual(a, b);
   assert.equal(a.actors, actors);
   assert.equal(a.shots, shots);
@@ -170,10 +178,11 @@ test("both actual character rigs animate independently, retain proportions and r
   const remilio = await loadRig("pockit-remilio"),
     milady = await loadRig("pockit-milady");
   for (const name of ["walk", "run"]) {
-    const { AnimationMixer, Vector3 } = await import("three");
+    const { AnimationMixer, Box3, Vector3 } = await import("three");
     const clip = remilio.animations.find(c => c.name === name);
     assert.ok(Math.abs(clip.duration - GAITS[name].duration) < 1e-6, "contact metadata matches shipped clips");
     const rig = clone(remilio.scene), mixer = new AnimationMixer(rig);
+    const scale = 1.8 / new Box3().setFromObject(rig).getSize(new Vector3()).y;
     mixer.clipAction(clip).play();
     for (const [index, foot] of ["LeftFoot", "RightFoot"].entries()) {
       const bone = rig.getObjectByName(`mixamorig${foot}`), heights = [];
@@ -183,6 +192,14 @@ test("both actual character rigs animate independently, retain proportions and r
       }
       mixer.setTime(GAITS[name].contacts[index] * clip.duration); rig.updateMatrixWorld(true);
       assert.ok(bone.getWorldPosition(new Vector3()).y < Math.min(...heights) + .012, `${name} ${foot} contact is planted`);
+      // Measure the backward foot travel during the planted part of the cycle at game scale.
+      const footZ = offset => {
+        mixer.setTime((GAITS[name].contacts[index] + offset) * clip.duration);
+        rig.updateMatrixWorld(true);
+        return bone.getWorldPosition(new Vector3()).z * scale;
+      };
+      const plantedSpeed = (footZ(.02) - footZ(.09)) / (.07 * clip.duration);
+      assert.ok(Math.abs(plantedSpeed / GAITS[name].speed - 1) < .1, `${name} ${foot} matches forward movement`);
     }
     mixer.stopAllAction();
   }
@@ -217,7 +234,7 @@ test("both actual character rigs animate independently, retain proportions and r
       second = clone(target.scene),
       player = new LocomotionPlayer(first, clips);
     const clock = new LocomotionClock();
-    for (const speed of [4.6, 7, 4.6]) {
+    for (const speed of [GAITS.walk.speed, GAITS.run.speed, MOVEMENT.sprintSpeed, GAITS.walk.speed]) {
       for (let i = 0; i < 90; i++) {
         clock.advance(speed, 1 / 60);
         player.update(speed, 1 / 60, clock);
@@ -413,8 +430,8 @@ test("sound cues deduplicate all shooters and footsteps share animation contacts
   state.tick++; cues.update(state, true, emit);
   assert.equal(heard.length, 3, 'snapshot repetition never repeats a shot');
   for (let i = 0; i < 30; i++) {
-    state.tick++; state.actors[0].x += 4.6 / 60; state.actors[0].speed = 4.6;
-    advanceGait(state.actors[0].gait, 4.6, 1/60);
+    state.tick++; state.actors[0].x += GAITS.walk.speed / 60; state.actors[0].speed = GAITS.walk.speed;
+    advanceGait(state.actors[0].gait, GAITS.walk.speed, 1/60);
     cues.update(state, true, emit);
   }
   assert.equal(heard.filter(c => c.kind === 'step').length, 1);
@@ -444,17 +461,19 @@ test("sound cues deduplicate all shooters and footsteps share animation contacts
     return steps;
   };
   assert.equal(stepsAt(0, 1), 0);
-  assert.ok(stepsAt(2.7, 1) >= 11 && stepsAt(2.7, 1) <= 12);
-  assert.ok(stepsAt(4.6, 1) >= 19 && stepsAt(4.6, 1) <= 20, 'walking is about two contacts per second');
-  assert.ok(stepsAt(7, 1) >= 31 && stepsAt(7, 1) <= 32, 'sprinting is about three contacts per second');
-  assert.equal(stepsAt(4.6, 1), stepsAt(4.6, 3), 'render cadence does not change footsteps');
+  assert.ok(stepsAt(GAITS.walk.speed * .6, 1) >= 11 && stepsAt(GAITS.walk.speed * .6, 1) <= 12);
+  assert.ok(stepsAt(GAITS.walk.speed, 1) >= 19 && stepsAt(GAITS.walk.speed, 1) <= 20, 'walking is about two contacts per second');
+  assert.ok(stepsAt(GAITS.run.speed, 1) >= 31 && stepsAt(GAITS.run.speed, 1) <= 32, 'running is about three contacts per second');
+  const sprintSteps = 20 * MOVEMENT.sprintSpeed / (GAITS.run.speed * GAITS.run.duration);
+  assert.ok(Math.abs(stepsAt(MOVEMENT.sprintSpeed, 1) - sprintSteps) < 1, "sprinting accelerates run foot contacts");
+  assert.equal(stepsAt(GAITS.walk.speed, 1), stepsAt(GAITS.walk.speed, 3), 'render cadence does not change footsteps');
 
   const synced = new MatchAuthority().snapshot(), shared = new SoundCues();
   shared.update(synced, true, () => {});
   for (let frame = 0; frame < 720; frame++) {
     // Include render frames between simulation ticks, speed changes and pauses.
     synced.tick = Math.floor(frame / 2) + 1;
-    const speed = frame < 240 ? 4.6 : frame < 480 ? 7 : 2.7;
+    const speed = frame < 240 ? GAITS.walk.speed : frame < 480 ? GAITS.run.speed : GAITS.walk.speed * .6;
     for (const actor of synced.actors) { actor.speed = speed; if (frame < 600) advanceGait(actor.gait, speed, 1/120); }
     const contacts = [];
     shared.update(synced, frame < 600, cue => contacts.push(cue));
@@ -534,7 +553,7 @@ test("crouch and grenade commands survive authority, release once and explode be
   const command = { ...idleCommand(), crouch: true, aim: true, grenade: true, forward: 1 };
   authority.submit(0, {sequence: 0, command}); authority.step();
   assert.ok(a.crouching); assert.equal(a.aiming, false, "throwing overrides aim intent"); assert.equal(a.grenades, 1);
-  assert.ok(Math.abs(a.speed - 2.7) < 1e-6, "throw speed caps the initial crouch transition");
+  assert.ok(Math.abs(a.speed - GAITS.walk.speed * .6) < 1e-6, "throw speed caps the initial crouch transition");
   assert.equal(authority.snapshot().actors[0].crouching, true);
   for (let i = 0; i < 45; i++) authority.step();
   assert.equal(authority.state.grenades.length, 0, 'windup does not release early');
@@ -695,9 +714,9 @@ test("authority resolves sprint, aim, crouch and fire consistently", async () =>
   server.submit(0,{sequence:0,command:{...idleCommand(),forward:1,sprint:true,fire:true,aim:true}});
   server.step();
   assert.equal(a.ammo,29,'firing cancels sprint rather than silently blocking the shot');
-  assert.ok(a.aiming); assert.ok(a.speed > 2.7 && a.speed < 4.6);
+  assert.ok(a.aiming); assert.ok(a.speed > MOVEMENT.walkSpeed && a.speed < MOVEMENT.runSpeed);
   server.submit(0,{sequence:1,command:{...idleCommand(),forward:1,sprint:true,crouch:true}});
-  server.step(); assert.ok(a.crouching); assert.ok(a.speed > 1.8 && a.speed < 4.6);
+  server.step(); assert.ok(a.crouching); assert.ok(a.speed > GAITS.walk.speed * .4 && a.speed < MOVEMENT.runSpeed);
 });
 
 test("killcam shows the killer's perspective and returns to the player on respawn", async t => {
@@ -715,23 +734,62 @@ test("killcam shows the killer's perspective and returns to the player on respaw
     applyDamage(this.state, this.state.actors[killerId], player, player.hp);
     step.call(this);
   }, { times: 1 });
+  session.advance(0.1, input, true); // Five more live ticks land in the lethal render frame.
+  const deathTick = session.fullRecording().frames.find(f => f.actors[0].hp === 0).tick;
+  assert.equal(session.viewActorId, session.playerId);
+  assert.ok(session.showingDeath);
+  assert.equal(session.predictLook, false);
+  session.requestRespawn();
+  const pausedTick = session.state.tick;
+  session.advance(1, input, false);
+  assert.equal(session.state.tick, pausedTick);
+  while (session.liveState.tick < deathTick + 119) session.advance(1 / 60, input, true);
+  assert.equal(session.killcam, false);
+  assert.equal(session.liveState.actors[0].hp, 0);
   session.advance(1 / 60, input, true);
   assert.ok(session.killcam);
   assert.equal(session.viewActorId, killerId);
   assert.equal(session.predictLook, false);
-  assert.ok(session.state.tick < session.liveState.tick);
-
-  const deathTick = session.liveState.tick;
-  for (let i = 0; i < 180; i++) session.advance(1 / 60, input, true);
+  assert.equal(session.state.tick, 0);
+  while (session.state.tick < deathTick + 119) session.advance(1 / 60, input, true);
+  assert.equal(session.awaitingRespawn, false);
+  session.advance(1 / 60, input, true);
   assert.ok(session.awaitingRespawn);
-  assert.equal(session.viewActorId, killerId);
-  assert.equal(session.state.tick, deathTick);
-  assert.ok(session.liveState.tick > deathTick);
+  assert.equal(session.state.tick, deathTick + 120);
+  assert.deepEqual(session.state.actors, session.fullRecording().frames[deathTick + 120].actors);
+  assert.ok(session.liveState.tick > session.state.tick);
   session.requestRespawn();
   session.advance(1 / 60, input, true);
   assert.equal(session.killcam, false);
   assert.equal(session.viewActorId, session.playerId);
   assert.equal(session.predictLook, true);
+});
+
+test("a match-ending death finishes its animation in both views after authority stops", async t => {
+  const { KillcamSession } = await import("../app/demo/fps/session.ts");
+  const session = new KillcamSession(), input = idleCommand();
+  const step = MatchAuthority.prototype.step;
+  t.mock.method(MatchAuthority.prototype, "step", function () {
+    this.state.scores[1] = LIMIT - 1;
+    this.state.actors[0].shield = 0;
+    // Resolve the hit within an authority tick so its final snapshot includes the outcome.
+    const actor = this.state.actors[4];
+    Object.assign(actor, { x: 0, z: -19, yaw: 0 });
+    Object.assign(this.state.actors[0], { x: 0, z: -21, hp: 1 });
+    this.state.grenades.push({id:99, owner:4, x:0,y:.3,z:-21,vx:0,vy:0,vz:0,fuse:0});
+    step.call(this);
+  }, { times: 1 });
+  session.advance(1/60,input,true);
+  assert.equal(session.liveState.winner, 1);
+  const end = session.liveState.tick;
+  for (let i = 0; i < 119; i++) session.advance(1/60,input,true);
+  assert.ok(session.showingDeath);
+  session.advance(1/60,input,true);
+  assert.ok(session.killcam);
+  for (let i = 0; i < end + 120; i++) session.advance(1/60,input,true);
+  assert.ok(session.awaitingRespawn);
+  assert.equal(session.state.tick, end + 120);
+  assert.equal(session.fullRecording().frames.at(-1).tick, end);
 });
 
 test("full session recordings replay and benchmark the same authority frames", async () => {
@@ -830,6 +888,38 @@ test("bots react, pause between bursts and turn smoothly instead of instantly tr
   assert.ok(Math.abs(Math.atan2(Math.sin(command.yaw - before), Math.cos(command.yaw - before))) < 0.06);
 });
 
+test("bot sight filters candidates before selection and searches independently of hidden actors", () => {
+  const m = createMatch(), a = m.actors[1], front = m.actors[4], rear = m.actors[5];
+  m.actors.forEach(actor => { actor.hp = [a, front, rear].includes(actor) ? 100 : 0; });
+  Object.assign(a, { x: 0, z: -20, yaw: Math.PI, pitch: 0 });
+  Object.assign(front, { x: 0, z: -12 });
+  Object.assign(rear, { x: 0, z: -22 });
+  const bot = new BotController(10), twin = new BotController(10);
+  let fired = false, left = false, right = false;
+  for (m.tick = 0; m.tick < 220; m.tick++) {
+    // The two controllers observe the same front contact but different hidden positions.
+    const z = m.tick < 60 ? -12 : -23;
+    Object.assign(front, { x: 0, z });
+    const command = bot.command(m, a, 1 / 60);
+    rear.x = 0.7;
+    if (m.tick >= 60) front.x = -0.7;
+    assert.deepEqual(twin.command(m, a, 1 / 60), command);
+    rear.x = 0;
+    if (m.tick < 60) {
+      assert.equal(command.aim, true, "closer opponent behind the bot cannot steal its target");
+      fired ||= command.fire;
+    } else {
+      assert.equal(command.fire, false, "losing sight immediately stops fire");
+      const turn = Math.sin(command.yaw - a.yaw);
+      left ||= turn > 0.001;
+      right ||= turn < -0.001;
+    }
+    a.yaw = command.yaw; a.pitch = command.pitch;
+  }
+  assert.ok(fired);
+  assert.ok(left && right, "search sweeps the view in both directions");
+});
+
 test("bot scoping cannot oscillate when crouching blocks its own view behind low cover", () => {
   const m = createMatch(), actor = m.actors[4], enemy = m.actors[0];
   m.actors.forEach(a => { a.hp = a === actor || a === enemy ? 100 : 0; });
@@ -879,7 +969,7 @@ test("stance follows current input, blends speed and preserves replay progress",
   for (let i = 0; i < 4; i++) stepRules(m, commands);
   const crouched = actor.crouchAmount, slow = actor.speed;
   assert.ok(crouched > 0 && crouched < 1);
-  assert.ok(slow > 1.8 && slow < 4.6);
+  assert.ok(slow > GAITS.walk.speed * .4 && slow < MOVEMENT.runSpeed);
   const saved = copySnapshot(m, emptySnapshot());
   const replay = new ReplaySession({ ...createRecording(), frames: [saved] });
   assert.equal(replay.state.actors[0].crouchAmount, crouched);
@@ -889,22 +979,27 @@ test("stance follows current input, blends speed and preserves replay progress",
   stepRules(m, commands);
   assert.equal(actor.crouching, false, 'release reverses crouch immediately');
   assert.ok(actor.crouchAmount > 0 && actor.crouchAmount < crouched);
-  assert.ok(actor.speed > slow && actor.speed < 4.6, 'standing smoothly restores speed');
+  assert.ok(actor.speed > slow && actor.speed < MOVEMENT.runSpeed, 'standing smoothly restores speed');
   assert.ok(actor.grounded, 'cannot jump before the capsule is upright');
   input.jump = false;
   for (let i = 0; i < 20; i++) stepRules(m, commands);
   assert.equal(actor.crouchAmount, 0);
-  assert.ok(Math.abs(actor.speed - 7) < 1e-4, 'forward sprint resumes when upright');
+  assert.ok(Math.abs(actor.speed - MOVEMENT.sprintSpeed) < 1e-4, 'forward sprint resumes when upright');
 
   input.aim = true;
+  stepRules(m, commands);
+  assert.equal(actor.aimAmount, 0, 'held sprint blocks ADS');
+  assert.equal(actor.gait.state, 'run');
+  input.sprint = false;
   for (let i = 0; i < 4; i++) stepRules(m, commands);
   const aimed = actor.aimAmount;
   assert.ok(actor.aiming && aimed > 0 && aimed < 1);
-  assert.ok(actor.speed > 2.7 && actor.speed < 4.6, 'aim cancels sprint and blends movement');
-  input.aim = false;
+  assert.ok(actor.speed > MOVEMENT.walkSpeed && actor.speed < MOVEMENT.runSpeed, 'releasing sprint allows aim to blend in');
+  input.sprint = true;
   stepRules(m, commands);
-  assert.equal(actor.aiming, false, 'aim release also reverses immediately');
+  assert.equal(actor.aiming, false, 'sprint lowers held aim immediately');
   assert.ok(actor.aimAmount < aimed);
+  assert.ok(actor.speed <= MOVEMENT.runSpeed + 1e-4, "wait for sights to lower before sprinting");
   assert.equal(copySnapshot(m, emptySnapshot()).actors[0].aimAmount, actor.aimAmount);
 
   input.aim = true; input.reload = true; actor.ammo = 20;
@@ -913,11 +1008,47 @@ test("stance follows current input, blends speed and preserves replay progress",
   input.aim = input.reload = false;
   for (let i = 0; i < 20; i++) stepRules(m, commands);
   assert.ok(actor.reload > 0);
-  assert.ok(Math.abs(actor.speed - 4.6) < 1e-4, 'reload permits walking, not sprinting');
+  assert.ok(Math.abs(actor.speed - MOVEMENT.runSpeed) < 1e-4, 'reload permits normal running, not sprinting');
+});
+
+test("forward movement runs, ADS walks, and Shift accelerates the same run clip", () => {
+  const m = createMatch(), a = m.actors[0];
+  const commands = new Map(m.actors.map(actor => [actor.id, idleCommand()]));
+  Object.assign(a, { x: -37, z: 0 });
+  const input = commands.get(0);
+  input.forward = 1;
+  for (const [aim, sprint, speed, gait] of [
+    [false, false, MOVEMENT.runSpeed, "run"],
+    [true, false, MOVEMENT.walkSpeed, "walk"],
+    [true, true, MOVEMENT.sprintSpeed, "run"],
+  ]) {
+    Object.assign(input, { aim, sprint });
+    for (let i = 0; i < 15; i++) stepRules(m, commands);
+    assert.ok(Math.abs(a.speed - speed) < 1e-4);
+    assert.equal(a.gait.state, gait);
+    assert.equal(a.aimAmount, aim && !sprint ? 1 : 0);
+  }
+});
+
+test("the newest aim or sprint press cancels the other action before simulation", () => {
+  const m = createMatch(), actor = m.actors[0];
+  const commands = new Map(m.actors.map(a => [a.id, idleCommand()]));
+  const input = commands.get(0);
+  input.forward = 1;
+  for (const action of ["sprint", "aim", "sprint"]) {
+    pressAimOrSprint(input, action);
+    for (let i = 0; i < 12; i++) stepRules(m, commands);
+    const aiming = action === "aim";
+    assert.equal(actor.aimAmount, aiming ? 1 : 0);
+    assert.ok(Math.abs(actor.speed - (aiming ? MOVEMENT.walkSpeed : MOVEMENT.sprintSpeed)) < 1e-4);
+  }
+  input.sprint = false;
+  stepRules(m, commands);
+  assert.equal(actor.aiming, false, "releasing sprint does not reactivate the canceled aim");
 });
 
 test("sprint requires forward intent and diagonals never increase top speed", () => {
-  for (const [forward, right, speed] of [[1, 0, 7], [1, 1, 7], [-1, 0, 4.6], [0, 1, 4.6], [.25, 1, 4.6]]) {
+  for (const [forward, right, speed] of [[1, 0, MOVEMENT.sprintSpeed], [1, 1, MOVEMENT.sprintSpeed], [-1, 0, MOVEMENT.runSpeed], [0, 1, MOVEMENT.runSpeed], [.25, 1, MOVEMENT.runSpeed]]) {
     const m = createMatch(), actor = m.actors[0];
     const commands = new Map(m.actors.map(a => [a.id, idleCommand()]));
     Object.assign(commands.get(0), { forward, right, sprint: true });
@@ -1020,6 +1151,8 @@ test("self-kill replay waits for manual respawn and clears queued actions", asyn
     session.advance(1 / 60, input, true);
   }
   assert.equal(session.liveState.actors[0].lastKiller, 0, "grenades at own feet cause self-kill");
+  assert.equal(session.showingDeath, true);
+  for (let i = 0; i < 120; i++) session.advance(1/60,input,true);
   assert.equal(session.killcam, true);
   while (!session.awaitingRespawn) session.advance(1/60,input,true);
   session.requestRespawn();
@@ -1231,7 +1364,7 @@ test("moving a building carries collision, acoustics, floors, dressing and bot w
   assert.deepEqual(moved.rooms[1], features.rooms[1]);
   building.disabled = true;
   assert.equal(compileMapFeatures(document).rooms.length, 1);
-  assert.equal(compileMapFeatures(document).flanks.length, 1);
+  assert.deepEqual(compileMapFeatures(document).flanks, features.flanks.slice(1));
   building.disabled = false;
   building.components.transform.properties.rotation = [0, 0.5, 0];
   const rotated = compileMapFeatures(document);

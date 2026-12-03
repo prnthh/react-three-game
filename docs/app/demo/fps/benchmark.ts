@@ -1,4 +1,4 @@
-import { LocalSession, type SessionRecording } from "./session";
+import { LocalSession, RECORDING_WORLD, type SessionRecording } from "./session";
 import { copyCommand, idleCommand, STEP, type Command } from "./shared/protocol";
 
 import type { FrameSample } from "../../components/FrameSampler";
@@ -17,7 +17,7 @@ type InputTape = Pick<SessionRecording, "seed" | "playerId" | "commands">;
 
 export function readInputTape(text: string): InputTape {
   const doc = JSON.parse(text);
-  if (doc?.version !== 1 || doc.world !== "relay-yard-v1" || doc.step !== STEP ||
+  if (doc?.version !== 1 || doc.world !== RECORDING_WORLD || doc.step !== STEP ||
       !Number.isSafeInteger(doc.seed) || !Number.isInteger(doc.playerId) || doc.playerId < 0 || doc.playerId > 7 ||
       !Array.isArray(doc.commands) || !doc.commands.length || doc.frames?.[0]?.tick !== 0 ||
       doc.frames?.at(-1)?.tick !== doc.commands.length)

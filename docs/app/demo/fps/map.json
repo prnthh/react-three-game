@@ -99,15 +99,15 @@
               "directionalLight": {
                 "type": "DirectionalLight",
                 "properties": {
-                  "color": "#ffe0a6",
+                  "color": "#fff0db",
                   "intensity": 3.2,
                   "castShadow": true,
                   "shadowMapSize": 2048,
                   "shadowCameraLayers": 3,
-                  "shadowCameraLeft": -32,
-                  "shadowCameraRight": 32,
-                  "shadowCameraTop": 32,
-                  "shadowCameraBottom": -32,
+                  "shadowCameraLeft": -52,
+                  "shadowCameraRight": 52,
+                  "shadowCameraTop": 52,
+                  "shadowCameraBottom": -52,
                   "shadowNormalBias": 0.04,
                   "targetOffset": [
                     18,
@@ -133,7 +133,7 @@
                 "properties": {
                   "position": [
                     0,
-                    2,
+                    1.35,
                     -25
                   ]
                 }
@@ -142,8 +142,8 @@
                 "type": "Geometry",
                 "properties": {
                   "args": [
-                    42,
-                    4,
+                    86,
+                    2.7,
                     1
                   ]
                 }
@@ -157,7 +157,7 @@
               "material": {
                 "type": "Material",
                 "properties": {
-                  "color": "#9b9484",
+                  "color": "#bec7ca",
                   "texture": "/textures/fps/concrete.svg",
                   "repeat": true,
                   "normalMapTexture": "/textures/grassworld/ground-normal.jpg",
@@ -173,8 +173,8 @@
                 "type": "BoxCollider",
                 "properties": {
                   "size": [
-                    42,
-                    4,
+                    86,
+                    2.7,
                     1
                   ]
                 }
@@ -190,7 +190,7 @@
                 "properties": {
                   "position": [
                     0,
-                    2,
+                    1.35,
                     25
                   ]
                 }
@@ -199,8 +199,8 @@
                 "type": "Geometry",
                 "properties": {
                   "args": [
-                    42,
-                    4,
+                    86,
+                    2.7,
                     1
                   ]
                 }
@@ -214,7 +214,7 @@
               "material": {
                 "type": "Material",
                 "properties": {
-                  "color": "#9b9484",
+                  "color": "#bec7ca",
                   "texture": "/textures/fps/concrete.svg",
                   "repeat": true,
                   "normalMapTexture": "/textures/grassworld/ground-normal.jpg",
@@ -230,8 +230,8 @@
                 "type": "BoxCollider",
                 "properties": {
                   "size": [
-                    42,
-                    4,
+                    86,
+                    2.7,
                     1
                   ]
                 }
@@ -246,8 +246,8 @@
                 "type": "Transform",
                 "properties": {
                   "position": [
-                    -21,
-                    2,
+                    -43,
+                    1.35,
                     0
                   ]
                 }
@@ -257,7 +257,7 @@
                 "properties": {
                   "args": [
                     1,
-                    4,
+                    2.7,
                     50
                   ]
                 }
@@ -271,7 +271,7 @@
               "material": {
                 "type": "Material",
                 "properties": {
-                  "color": "#9b9484",
+                  "color": "#bec7ca",
                   "texture": "/textures/fps/concrete.svg",
                   "repeat": true,
                   "normalMapTexture": "/textures/grassworld/ground-normal.jpg",
@@ -288,7 +288,7 @@
                 "properties": {
                   "size": [
                     1,
-                    4,
+                    2.7,
                     50
                   ]
                 }
@@ -303,8 +303,8 @@
                 "type": "Transform",
                 "properties": {
                   "position": [
-                    21,
-                    2,
+                    43,
+                    1.35,
                     0
                   ]
                 }
@@ -314,7 +314,7 @@
                 "properties": {
                   "args": [
                     1,
-                    4,
+                    2.7,
                     50
                   ]
                 }
@@ -328,7 +328,7 @@
               "material": {
                 "type": "Material",
                 "properties": {
-                  "color": "#9b9484",
+                  "color": "#bec7ca",
                   "texture": "/textures/fps/concrete.svg",
                   "repeat": true,
                   "normalMapTexture": "/textures/grassworld/ground-normal.jpg",
@@ -345,7 +345,7 @@
                 "properties": {
                   "size": [
                     1,
-                    4,
+                    2.7,
                     50
                   ]
                 }
@@ -2621,14 +2621,14 @@
                   "uv": {
                     "type": "UVMapping",
                     "properties": {
-                      "unitsPerTile": 3
+                      "unitsPerTile": 9
                     }
                   },
                   "material": {
                     "type": "Material",
                     "properties": {
-                      "color": "#424c50",
-                      "texture": "/textures/fps/metal.svg",
+                      "color": "#c1c6c4",
+                      "texture": "/textures/fps/frosted-roof.jpg",
                       "repeat": true,
                       "normalMapTexture": "/textures/grassworld/ground-normal.jpg",
                       "normalScale": [
@@ -3590,6 +3590,286 @@
                     }
                   }
                 ]
+              },
+              {
+                "id": "workshop-landing",
+                "name": "Service landing",
+                "components": {
+                  "transform": {
+                    "type": "Transform",
+                    "properties": {
+                      "position": [
+                        -7.7,
+                        4.2,
+                        6.4
+                      ]
+                    }
+                  },
+                  "geometry": {
+                    "type": "Geometry",
+                    "properties": {
+                      "args": [
+                        2.9,
+                        0.2,
+                        2.8
+                      ]
+                    }
+                  },
+                  "material": {
+                    "type": "Material",
+                    "properties": {
+                      "color": "#919a92",
+                      "texture": "/textures/fps/metal.svg",
+                      "repeat": true
+                    }
+                  },
+                  "uv": {
+                    "type": "UVMapping",
+                    "properties": {}
+                  },
+                  "collider": {
+                    "type": "BoxCollider",
+                    "properties": {
+                      "size": [
+                        2.9,
+                        0.2,
+                        2.8
+                      ]
+                    }
+                  },
+                  "surface": {
+                    "type": "FPSSurface",
+                    "properties": {
+                      "impact": "metal",
+                      "showOnRadar": false
+                    }
+                  }
+                }
+              },
+              {
+                "id": "workshop-fire-ramp",
+                "name": "South access ramp",
+                "components": {
+                  "transform": {
+                    "type": "Transform",
+                    "properties": {
+                      "position": [
+                        -7.7,
+                        2.06,
+                        14.8
+                      ],
+                      "rotation": [
+                        0.29799692359622143,
+                        0,
+                        0
+                      ]
+                    }
+                  },
+                  "geometry": {
+                    "type": "Geometry",
+                    "properties": {
+                      "args": [
+                        2.8,
+                        0.2,
+                        14.645477117526763
+                      ]
+                    }
+                  },
+                  "material": {
+                    "type": "Material",
+                    "properties": {
+                      "color": "#99a29e",
+                      "texture": "/textures/fps/metal.svg",
+                      "repeat": true
+                    }
+                  },
+                  "uv": {
+                    "type": "UVMapping",
+                    "properties": {}
+                  },
+                  "collider": {
+                    "type": "BoxCollider",
+                    "properties": {
+                      "size": [
+                        2.8,
+                        0.2,
+                        14.645477117526763
+                      ]
+                    }
+                  },
+                  "surface": {
+                    "type": "FPSSurface",
+                    "properties": {
+                      "impact": "metal",
+                      "showOnRadar": false
+                    }
+                  }
+                }
+              },
+              {
+                "id": "workshop-duct",
+                "name": "Ventilation plenum",
+                "components": {
+                  "transform": {
+                    "type": "Transform",
+                    "properties": {
+                      "position": [
+                        0,
+                        5,
+                        -3
+                      ]
+                    }
+                  },
+                  "geometry": {
+                    "type": "Geometry",
+                    "properties": {
+                      "args": [
+                        2.2,
+                        1.4,
+                        10
+                      ]
+                    }
+                  },
+                  "material": {
+                    "type": "Material",
+                    "properties": {
+                      "color": "#a2b4ab",
+                      "texture": "/textures/fps/metal.svg",
+                      "repeat": true
+                    }
+                  },
+                  "uv": {
+                    "type": "UVMapping",
+                    "properties": {}
+                  },
+                  "collider": {
+                    "type": "BoxCollider",
+                    "properties": {
+                      "size": [
+                        2.2,
+                        1.4,
+                        10
+                      ]
+                    }
+                  },
+                  "surface": {
+                    "type": "FPSSurface",
+                    "properties": {
+                      "impact": "metal",
+                      "showOnRadar": false
+                    }
+                  }
+                }
+              },
+              {
+                "id": "workshop-duct-head",
+                "name": "Exhaust housing",
+                "components": {
+                  "transform": {
+                    "type": "Transform",
+                    "properties": {
+                      "position": [
+                        0,
+                        5.4,
+                        -9
+                      ]
+                    }
+                  },
+                  "geometry": {
+                    "type": "Geometry",
+                    "properties": {
+                      "args": [
+                        3.2,
+                        2.2,
+                        3.1
+                      ]
+                    }
+                  },
+                  "material": {
+                    "type": "Material",
+                    "properties": {
+                      "color": "#587770",
+                      "texture": "/textures/fps/metal.svg",
+                      "repeat": true
+                    }
+                  },
+                  "uv": {
+                    "type": "UVMapping",
+                    "properties": {}
+                  },
+                  "collider": {
+                    "type": "BoxCollider",
+                    "properties": {
+                      "size": [
+                        3.2,
+                        2.2,
+                        3.1
+                      ]
+                    }
+                  },
+                  "surface": {
+                    "type": "FPSSurface",
+                    "properties": {
+                      "impact": "metal",
+                      "showOnRadar": false
+                    }
+                  }
+                }
+              },
+              {
+                "id": "workshop-exhaust-cap",
+                "name": "Exhaust rain hood",
+                "components": {
+                  "transform": {
+                    "type": "Transform",
+                    "properties": {
+                      "position": [
+                        0,
+                        6.63,
+                        -9
+                      ]
+                    }
+                  },
+                  "geometry": {
+                    "type": "Geometry",
+                    "properties": {
+                      "args": [
+                        3.55,
+                        0.25,
+                        3.44
+                      ]
+                    }
+                  },
+                  "material": {
+                    "type": "Material",
+                    "properties": {
+                      "color": "#bfc5bf",
+                      "texture": "/textures/fps/metal.svg",
+                      "repeat": true
+                    }
+                  },
+                  "uv": {
+                    "type": "UVMapping",
+                    "properties": {}
+                  },
+                  "collider": {
+                    "type": "BoxCollider",
+                    "properties": {
+                      "size": [
+                        3.55,
+                        0.25,
+                        3.44
+                      ]
+                    }
+                  },
+                  "surface": {
+                    "type": "FPSSurface",
+                    "properties": {
+                      "impact": "metal",
+                      "showOnRadar": false
+                    }
+                  }
+                }
               }
             ]
           },
@@ -4434,14 +4714,14 @@
                   "uv": {
                     "type": "UVMapping",
                     "properties": {
-                      "unitsPerTile": 3
+                      "unitsPerTile": 9
                     }
                   },
                   "material": {
                     "type": "Material",
                     "properties": {
-                      "color": "#424c50",
-                      "texture": "/textures/fps/metal.svg",
+                      "color": "#c1c6c4",
+                      "texture": "/textures/fps/frosted-roof.jpg",
                       "repeat": true,
                       "normalMapTexture": "/textures/grassworld/ground-normal.jpg",
                       "normalScale": [
@@ -5708,6 +5988,3518 @@
                 ]
               }
             ]
+          },
+          {
+            "id": "chiller-terrace",
+            "name": "West • Chiller terrace",
+            "components": {
+              "transform": {
+                "type": "Transform",
+                "properties": {
+                  "position": [
+                    -31,
+                    0,
+                    0
+                  ]
+                }
+              }
+            },
+            "children": [
+              {
+                "id": "chiller-terrace-deck",
+                "name": "Raised service deck",
+                "components": {
+                  "transform": {
+                    "type": "Transform",
+                    "properties": {
+                      "position": [
+                        0,
+                        0.75,
+                        0
+                      ]
+                    }
+                  },
+                  "geometry": {
+                    "type": "Geometry",
+                    "properties": {
+                      "args": [
+                        9,
+                        1.5,
+                        16
+                      ]
+                    }
+                  },
+                  "material": {
+                    "type": "Material",
+                    "properties": {
+                      "color": "#7f9190",
+                      "roughness": 0.78,
+                      "texture": "/textures/fps/metal.svg",
+                      "repeat": true
+                    }
+                  },
+                  "uv": {
+                    "type": "UVMapping",
+                    "properties": {}
+                  },
+                  "collider": {
+                    "type": "BoxCollider",
+                    "properties": {
+                      "size": [
+                        9,
+                        1.5,
+                        16
+                      ]
+                    }
+                  },
+                  "surface": {
+                    "type": "FPSSurface",
+                    "properties": {
+                      "impact": "metal"
+                    }
+                  }
+                }
+              },
+              {
+                "id": "chiller-terrace-ramp-1",
+                "name": "Access ramp",
+                "components": {
+                  "transform": {
+                    "type": "Transform",
+                    "properties": {
+                      "position": [
+                        0,
+                        0.66,
+                        -10.4
+                      ],
+                      "rotation": [
+                        -0.3028848683749714,
+                        0,
+                        0
+                      ]
+                    }
+                  },
+                  "geometry": {
+                    "type": "Geometry",
+                    "properties": {
+                      "args": [
+                        4,
+                        0.2,
+                        5.028916384272063
+                      ]
+                    }
+                  },
+                  "material": {
+                    "type": "Material",
+                    "properties": {
+                      "color": "#b6b9ac",
+                      "roughness": 0.78,
+                      "texture": "/textures/fps/metal.svg",
+                      "repeat": true
+                    }
+                  },
+                  "uv": {
+                    "type": "UVMapping",
+                    "properties": {}
+                  },
+                  "collider": {
+                    "type": "BoxCollider",
+                    "properties": {
+                      "size": [
+                        4,
+                        0.2,
+                        5.028916384272063
+                      ]
+                    }
+                  },
+                  "surface": {
+                    "type": "FPSSurface",
+                    "properties": {
+                      "impact": "metal"
+                    }
+                  }
+                }
+              },
+              {
+                "id": "chiller-terrace-ramp1",
+                "name": "Access ramp",
+                "components": {
+                  "transform": {
+                    "type": "Transform",
+                    "properties": {
+                      "position": [
+                        0,
+                        0.66,
+                        10.4
+                      ],
+                      "rotation": [
+                        0.3028848683749714,
+                        0,
+                        0
+                      ]
+                    }
+                  },
+                  "geometry": {
+                    "type": "Geometry",
+                    "properties": {
+                      "args": [
+                        4,
+                        0.2,
+                        5.028916384272063
+                      ]
+                    }
+                  },
+                  "material": {
+                    "type": "Material",
+                    "properties": {
+                      "color": "#b6b9ac",
+                      "roughness": 0.78,
+                      "texture": "/textures/fps/metal.svg",
+                      "repeat": true
+                    }
+                  },
+                  "uv": {
+                    "type": "UVMapping",
+                    "properties": {}
+                  },
+                  "collider": {
+                    "type": "BoxCollider",
+                    "properties": {
+                      "size": [
+                        4,
+                        0.2,
+                        5.028916384272063
+                      ]
+                    }
+                  },
+                  "surface": {
+                    "type": "FPSSurface",
+                    "properties": {
+                      "impact": "metal"
+                    }
+                  }
+                }
+              },
+              {
+                "id": "chiller-terrace-ahu",
+                "name": "Air handling unit",
+                "components": {
+                  "transform": {
+                    "type": "Transform",
+                    "properties": {
+                      "position": [
+                        -1,
+                        1.5,
+                        -1.2
+                      ]
+                    }
+                  }
+                },
+                "children": [
+                  {
+                    "id": "chiller-terrace-ahu-body",
+                    "name": "Louvered housing",
+                    "components": {
+                      "transform": {
+                        "type": "Transform",
+                        "properties": {
+                          "position": [
+                            0,
+                            1.05,
+                            0
+                          ]
+                        }
+                      },
+                      "geometry": {
+                        "type": "Geometry",
+                        "properties": {
+                          "args": [
+                            2.8,
+                            2.1,
+                            5.4
+                          ]
+                        }
+                      },
+                      "material": {
+                        "type": "Material",
+                        "properties": {
+                          "color": "#e0dfcc",
+                          "roughness": 0.78,
+                          "texture": "/textures/fps/metal.svg",
+                          "repeat": true
+                        }
+                      },
+                      "uv": {
+                        "type": "UVMapping",
+                        "properties": {}
+                      },
+                      "collider": {
+                        "type": "BoxCollider",
+                        "properties": {
+                          "size": [
+                            2.8,
+                            2.1,
+                            5.4
+                          ]
+                        }
+                      },
+                      "surface": {
+                        "type": "FPSSurface",
+                        "properties": {
+                          "impact": "metal"
+                        }
+                      }
+                    }
+                  },
+                  {
+                    "id": "chiller-terrace-ahu-grille-1",
+                    "name": "Intake grille",
+                    "components": {
+                      "transform": {
+                        "type": "Transform",
+                        "properties": {
+                          "position": [
+                            -1.405,
+                            1.12,
+                            0
+                          ]
+                        }
+                      },
+                      "geometry": {
+                        "type": "Geometry",
+                        "properties": {
+                          "args": [
+                            0.05,
+                            1.35,
+                            4.65
+                          ]
+                        }
+                      },
+                      "material": {
+                        "type": "Material",
+                        "properties": {
+                          "color": "#46575a",
+                          "roughness": 0.78,
+                          "texture": "/textures/fps/metal.svg",
+                          "repeat": true
+                        }
+                      },
+                      "uv": {
+                        "type": "UVMapping",
+                        "properties": {
+                          "unitsPerTile": 0.7
+                        }
+                      }
+                    }
+                  },
+                  {
+                    "id": "chiller-terrace-ahu-grille1",
+                    "name": "Intake grille",
+                    "components": {
+                      "transform": {
+                        "type": "Transform",
+                        "properties": {
+                          "position": [
+                            1.405,
+                            1.12,
+                            0
+                          ]
+                        }
+                      },
+                      "geometry": {
+                        "type": "Geometry",
+                        "properties": {
+                          "args": [
+                            0.05,
+                            1.35,
+                            4.65
+                          ]
+                        }
+                      },
+                      "material": {
+                        "type": "Material",
+                        "properties": {
+                          "color": "#46575a",
+                          "roughness": 0.78,
+                          "texture": "/textures/fps/metal.svg",
+                          "repeat": true
+                        }
+                      },
+                      "uv": {
+                        "type": "UVMapping",
+                        "properties": {
+                          "unitsPerTile": 0.7
+                        }
+                      }
+                    }
+                  },
+                  {
+                    "id": "chiller-terrace-ahu-fan-1.38",
+                    "name": "Fan shroud",
+                    "components": {
+                      "transform": {
+                        "type": "Transform",
+                        "properties": {
+                          "position": [
+                            0,
+                            2.14,
+                            -1.38
+                          ]
+                        }
+                      },
+                      "geometry": {
+                        "type": "Geometry",
+                        "properties": {
+                          "geometryType": "cylinder",
+                          "args": [
+                            0.99,
+                            0.99,
+                            0.1,
+                            20
+                          ]
+                        }
+                      },
+                      "material": {
+                        "type": "Material",
+                        "properties": {
+                          "color": "#354449",
+                          "roughness": 0.78
+                        }
+                      }
+                    }
+                  },
+                  {
+                    "id": "chiller-terrace-ahu-hub-1.38",
+                    "name": "Fan hub",
+                    "components": {
+                      "transform": {
+                        "type": "Transform",
+                        "properties": {
+                          "position": [
+                            0,
+                            2.21,
+                            -1.38
+                          ]
+                        }
+                      },
+                      "geometry": {
+                        "type": "Geometry",
+                        "properties": {
+                          "geometryType": "cylinder",
+                          "args": [
+                            0.22,
+                            0.26,
+                            0.1,
+                            12
+                          ]
+                        }
+                      },
+                      "material": {
+                        "type": "Material",
+                        "properties": {
+                          "color": "#899891",
+                          "roughness": 0.78
+                        }
+                      }
+                    }
+                  },
+                  {
+                    "id": "chiller-terrace-ahu-guard-1.38-0",
+                    "name": "Fan grille",
+                    "components": {
+                      "transform": {
+                        "type": "Transform",
+                        "properties": {
+                          "position": [
+                            0,
+                            2.205,
+                            -1.38
+                          ]
+                        }
+                      },
+                      "geometry": {
+                        "type": "Geometry",
+                        "properties": {
+                          "args": [
+                            1.82,
+                            0.045,
+                            0.065
+                          ]
+                        }
+                      },
+                      "material": {
+                        "type": "Material",
+                        "properties": {
+                          "color": "#9aa6a3",
+                          "roughness": 0.78
+                        }
+                      }
+                    }
+                  },
+                  {
+                    "id": "chiller-terrace-ahu-guard-1.38-1",
+                    "name": "Fan grille",
+                    "components": {
+                      "transform": {
+                        "type": "Transform",
+                        "properties": {
+                          "position": [
+                            0,
+                            2.205,
+                            -1.38
+                          ],
+                          "rotation": [
+                            0,
+                            1.0471975511965976,
+                            0
+                          ]
+                        }
+                      },
+                      "geometry": {
+                        "type": "Geometry",
+                        "properties": {
+                          "args": [
+                            1.82,
+                            0.045,
+                            0.065
+                          ]
+                        }
+                      },
+                      "material": {
+                        "type": "Material",
+                        "properties": {
+                          "color": "#9aa6a3",
+                          "roughness": 0.78
+                        }
+                      }
+                    }
+                  },
+                  {
+                    "id": "chiller-terrace-ahu-guard-1.38-2",
+                    "name": "Fan grille",
+                    "components": {
+                      "transform": {
+                        "type": "Transform",
+                        "properties": {
+                          "position": [
+                            0,
+                            2.205,
+                            -1.38
+                          ],
+                          "rotation": [
+                            0,
+                            2.0943951023931953,
+                            0
+                          ]
+                        }
+                      },
+                      "geometry": {
+                        "type": "Geometry",
+                        "properties": {
+                          "args": [
+                            1.82,
+                            0.045,
+                            0.065
+                          ]
+                        }
+                      },
+                      "material": {
+                        "type": "Material",
+                        "properties": {
+                          "color": "#9aa6a3",
+                          "roughness": 0.78
+                        }
+                      }
+                    }
+                  },
+                  {
+                    "id": "chiller-terrace-ahu-fan1.38",
+                    "name": "Fan shroud",
+                    "components": {
+                      "transform": {
+                        "type": "Transform",
+                        "properties": {
+                          "position": [
+                            0,
+                            2.14,
+                            1.38
+                          ]
+                        }
+                      },
+                      "geometry": {
+                        "type": "Geometry",
+                        "properties": {
+                          "geometryType": "cylinder",
+                          "args": [
+                            0.99,
+                            0.99,
+                            0.1,
+                            20
+                          ]
+                        }
+                      },
+                      "material": {
+                        "type": "Material",
+                        "properties": {
+                          "color": "#354449",
+                          "roughness": 0.78
+                        }
+                      }
+                    }
+                  },
+                  {
+                    "id": "chiller-terrace-ahu-hub1.38",
+                    "name": "Fan hub",
+                    "components": {
+                      "transform": {
+                        "type": "Transform",
+                        "properties": {
+                          "position": [
+                            0,
+                            2.21,
+                            1.38
+                          ]
+                        }
+                      },
+                      "geometry": {
+                        "type": "Geometry",
+                        "properties": {
+                          "geometryType": "cylinder",
+                          "args": [
+                            0.22,
+                            0.26,
+                            0.1,
+                            12
+                          ]
+                        }
+                      },
+                      "material": {
+                        "type": "Material",
+                        "properties": {
+                          "color": "#899891",
+                          "roughness": 0.78
+                        }
+                      }
+                    }
+                  },
+                  {
+                    "id": "chiller-terrace-ahu-guard1.38-0",
+                    "name": "Fan grille",
+                    "components": {
+                      "transform": {
+                        "type": "Transform",
+                        "properties": {
+                          "position": [
+                            0,
+                            2.205,
+                            1.38
+                          ]
+                        }
+                      },
+                      "geometry": {
+                        "type": "Geometry",
+                        "properties": {
+                          "args": [
+                            1.82,
+                            0.045,
+                            0.065
+                          ]
+                        }
+                      },
+                      "material": {
+                        "type": "Material",
+                        "properties": {
+                          "color": "#9aa6a3",
+                          "roughness": 0.78
+                        }
+                      }
+                    }
+                  },
+                  {
+                    "id": "chiller-terrace-ahu-guard1.38-1",
+                    "name": "Fan grille",
+                    "components": {
+                      "transform": {
+                        "type": "Transform",
+                        "properties": {
+                          "position": [
+                            0,
+                            2.205,
+                            1.38
+                          ],
+                          "rotation": [
+                            0,
+                            1.0471975511965976,
+                            0
+                          ]
+                        }
+                      },
+                      "geometry": {
+                        "type": "Geometry",
+                        "properties": {
+                          "args": [
+                            1.82,
+                            0.045,
+                            0.065
+                          ]
+                        }
+                      },
+                      "material": {
+                        "type": "Material",
+                        "properties": {
+                          "color": "#9aa6a3",
+                          "roughness": 0.78
+                        }
+                      }
+                    }
+                  },
+                  {
+                    "id": "chiller-terrace-ahu-guard1.38-2",
+                    "name": "Fan grille",
+                    "components": {
+                      "transform": {
+                        "type": "Transform",
+                        "properties": {
+                          "position": [
+                            0,
+                            2.205,
+                            1.38
+                          ],
+                          "rotation": [
+                            0,
+                            2.0943951023931953,
+                            0
+                          ]
+                        }
+                      },
+                      "geometry": {
+                        "type": "Geometry",
+                        "properties": {
+                          "args": [
+                            1.82,
+                            0.045,
+                            0.065
+                          ]
+                        }
+                      },
+                      "material": {
+                        "type": "Material",
+                        "properties": {
+                          "color": "#9aa6a3",
+                          "roughness": 0.78
+                        }
+                      }
+                    }
+                  }
+                ]
+              },
+              {
+                "id": "chiller-terrace-lower",
+                "name": "Air handling unit",
+                "components": {
+                  "transform": {
+                    "type": "Transform",
+                    "properties": {
+                      "position": [
+                        7,
+                        0,
+                        11.5
+                      ]
+                    }
+                  }
+                },
+                "children": [
+                  {
+                    "id": "chiller-terrace-lower-body",
+                    "name": "Louvered housing",
+                    "components": {
+                      "transform": {
+                        "type": "Transform",
+                        "properties": {
+                          "position": [
+                            0,
+                            1.05,
+                            0
+                          ]
+                        }
+                      },
+                      "geometry": {
+                        "type": "Geometry",
+                        "properties": {
+                          "args": [
+                            2.8,
+                            2.1,
+                            5.4
+                          ]
+                        }
+                      },
+                      "material": {
+                        "type": "Material",
+                        "properties": {
+                          "color": "#e0dfcc",
+                          "roughness": 0.78,
+                          "texture": "/textures/fps/metal.svg",
+                          "repeat": true
+                        }
+                      },
+                      "uv": {
+                        "type": "UVMapping",
+                        "properties": {}
+                      },
+                      "collider": {
+                        "type": "BoxCollider",
+                        "properties": {
+                          "size": [
+                            2.8,
+                            2.1,
+                            5.4
+                          ]
+                        }
+                      },
+                      "surface": {
+                        "type": "FPSSurface",
+                        "properties": {
+                          "impact": "metal"
+                        }
+                      }
+                    }
+                  },
+                  {
+                    "id": "chiller-terrace-lower-grille-1",
+                    "name": "Intake grille",
+                    "components": {
+                      "transform": {
+                        "type": "Transform",
+                        "properties": {
+                          "position": [
+                            -1.405,
+                            1.12,
+                            0
+                          ]
+                        }
+                      },
+                      "geometry": {
+                        "type": "Geometry",
+                        "properties": {
+                          "args": [
+                            0.05,
+                            1.35,
+                            4.65
+                          ]
+                        }
+                      },
+                      "material": {
+                        "type": "Material",
+                        "properties": {
+                          "color": "#46575a",
+                          "roughness": 0.78,
+                          "texture": "/textures/fps/metal.svg",
+                          "repeat": true
+                        }
+                      },
+                      "uv": {
+                        "type": "UVMapping",
+                        "properties": {
+                          "unitsPerTile": 0.7
+                        }
+                      }
+                    }
+                  },
+                  {
+                    "id": "chiller-terrace-lower-grille1",
+                    "name": "Intake grille",
+                    "components": {
+                      "transform": {
+                        "type": "Transform",
+                        "properties": {
+                          "position": [
+                            1.405,
+                            1.12,
+                            0
+                          ]
+                        }
+                      },
+                      "geometry": {
+                        "type": "Geometry",
+                        "properties": {
+                          "args": [
+                            0.05,
+                            1.35,
+                            4.65
+                          ]
+                        }
+                      },
+                      "material": {
+                        "type": "Material",
+                        "properties": {
+                          "color": "#46575a",
+                          "roughness": 0.78,
+                          "texture": "/textures/fps/metal.svg",
+                          "repeat": true
+                        }
+                      },
+                      "uv": {
+                        "type": "UVMapping",
+                        "properties": {
+                          "unitsPerTile": 0.7
+                        }
+                      }
+                    }
+                  },
+                  {
+                    "id": "chiller-terrace-lower-fan-1.38",
+                    "name": "Fan shroud",
+                    "components": {
+                      "transform": {
+                        "type": "Transform",
+                        "properties": {
+                          "position": [
+                            0,
+                            2.14,
+                            -1.38
+                          ]
+                        }
+                      },
+                      "geometry": {
+                        "type": "Geometry",
+                        "properties": {
+                          "geometryType": "cylinder",
+                          "args": [
+                            0.99,
+                            0.99,
+                            0.1,
+                            20
+                          ]
+                        }
+                      },
+                      "material": {
+                        "type": "Material",
+                        "properties": {
+                          "color": "#354449",
+                          "roughness": 0.78
+                        }
+                      }
+                    }
+                  },
+                  {
+                    "id": "chiller-terrace-lower-hub-1.38",
+                    "name": "Fan hub",
+                    "components": {
+                      "transform": {
+                        "type": "Transform",
+                        "properties": {
+                          "position": [
+                            0,
+                            2.21,
+                            -1.38
+                          ]
+                        }
+                      },
+                      "geometry": {
+                        "type": "Geometry",
+                        "properties": {
+                          "geometryType": "cylinder",
+                          "args": [
+                            0.22,
+                            0.26,
+                            0.1,
+                            12
+                          ]
+                        }
+                      },
+                      "material": {
+                        "type": "Material",
+                        "properties": {
+                          "color": "#899891",
+                          "roughness": 0.78
+                        }
+                      }
+                    }
+                  },
+                  {
+                    "id": "chiller-terrace-lower-guard-1.38-0",
+                    "name": "Fan grille",
+                    "components": {
+                      "transform": {
+                        "type": "Transform",
+                        "properties": {
+                          "position": [
+                            0,
+                            2.205,
+                            -1.38
+                          ]
+                        }
+                      },
+                      "geometry": {
+                        "type": "Geometry",
+                        "properties": {
+                          "args": [
+                            1.82,
+                            0.045,
+                            0.065
+                          ]
+                        }
+                      },
+                      "material": {
+                        "type": "Material",
+                        "properties": {
+                          "color": "#9aa6a3",
+                          "roughness": 0.78
+                        }
+                      }
+                    }
+                  },
+                  {
+                    "id": "chiller-terrace-lower-guard-1.38-1",
+                    "name": "Fan grille",
+                    "components": {
+                      "transform": {
+                        "type": "Transform",
+                        "properties": {
+                          "position": [
+                            0,
+                            2.205,
+                            -1.38
+                          ],
+                          "rotation": [
+                            0,
+                            1.0471975511965976,
+                            0
+                          ]
+                        }
+                      },
+                      "geometry": {
+                        "type": "Geometry",
+                        "properties": {
+                          "args": [
+                            1.82,
+                            0.045,
+                            0.065
+                          ]
+                        }
+                      },
+                      "material": {
+                        "type": "Material",
+                        "properties": {
+                          "color": "#9aa6a3",
+                          "roughness": 0.78
+                        }
+                      }
+                    }
+                  },
+                  {
+                    "id": "chiller-terrace-lower-guard-1.38-2",
+                    "name": "Fan grille",
+                    "components": {
+                      "transform": {
+                        "type": "Transform",
+                        "properties": {
+                          "position": [
+                            0,
+                            2.205,
+                            -1.38
+                          ],
+                          "rotation": [
+                            0,
+                            2.0943951023931953,
+                            0
+                          ]
+                        }
+                      },
+                      "geometry": {
+                        "type": "Geometry",
+                        "properties": {
+                          "args": [
+                            1.82,
+                            0.045,
+                            0.065
+                          ]
+                        }
+                      },
+                      "material": {
+                        "type": "Material",
+                        "properties": {
+                          "color": "#9aa6a3",
+                          "roughness": 0.78
+                        }
+                      }
+                    }
+                  },
+                  {
+                    "id": "chiller-terrace-lower-fan1.38",
+                    "name": "Fan shroud",
+                    "components": {
+                      "transform": {
+                        "type": "Transform",
+                        "properties": {
+                          "position": [
+                            0,
+                            2.14,
+                            1.38
+                          ]
+                        }
+                      },
+                      "geometry": {
+                        "type": "Geometry",
+                        "properties": {
+                          "geometryType": "cylinder",
+                          "args": [
+                            0.99,
+                            0.99,
+                            0.1,
+                            20
+                          ]
+                        }
+                      },
+                      "material": {
+                        "type": "Material",
+                        "properties": {
+                          "color": "#354449",
+                          "roughness": 0.78
+                        }
+                      }
+                    }
+                  },
+                  {
+                    "id": "chiller-terrace-lower-hub1.38",
+                    "name": "Fan hub",
+                    "components": {
+                      "transform": {
+                        "type": "Transform",
+                        "properties": {
+                          "position": [
+                            0,
+                            2.21,
+                            1.38
+                          ]
+                        }
+                      },
+                      "geometry": {
+                        "type": "Geometry",
+                        "properties": {
+                          "geometryType": "cylinder",
+                          "args": [
+                            0.22,
+                            0.26,
+                            0.1,
+                            12
+                          ]
+                        }
+                      },
+                      "material": {
+                        "type": "Material",
+                        "properties": {
+                          "color": "#899891",
+                          "roughness": 0.78
+                        }
+                      }
+                    }
+                  },
+                  {
+                    "id": "chiller-terrace-lower-guard1.38-0",
+                    "name": "Fan grille",
+                    "components": {
+                      "transform": {
+                        "type": "Transform",
+                        "properties": {
+                          "position": [
+                            0,
+                            2.205,
+                            1.38
+                          ]
+                        }
+                      },
+                      "geometry": {
+                        "type": "Geometry",
+                        "properties": {
+                          "args": [
+                            1.82,
+                            0.045,
+                            0.065
+                          ]
+                        }
+                      },
+                      "material": {
+                        "type": "Material",
+                        "properties": {
+                          "color": "#9aa6a3",
+                          "roughness": 0.78
+                        }
+                      }
+                    }
+                  },
+                  {
+                    "id": "chiller-terrace-lower-guard1.38-1",
+                    "name": "Fan grille",
+                    "components": {
+                      "transform": {
+                        "type": "Transform",
+                        "properties": {
+                          "position": [
+                            0,
+                            2.205,
+                            1.38
+                          ],
+                          "rotation": [
+                            0,
+                            1.0471975511965976,
+                            0
+                          ]
+                        }
+                      },
+                      "geometry": {
+                        "type": "Geometry",
+                        "properties": {
+                          "args": [
+                            1.82,
+                            0.045,
+                            0.065
+                          ]
+                        }
+                      },
+                      "material": {
+                        "type": "Material",
+                        "properties": {
+                          "color": "#9aa6a3",
+                          "roughness": 0.78
+                        }
+                      }
+                    }
+                  },
+                  {
+                    "id": "chiller-terrace-lower-guard1.38-2",
+                    "name": "Fan grille",
+                    "components": {
+                      "transform": {
+                        "type": "Transform",
+                        "properties": {
+                          "position": [
+                            0,
+                            2.205,
+                            1.38
+                          ],
+                          "rotation": [
+                            0,
+                            2.0943951023931953,
+                            0
+                          ]
+                        }
+                      },
+                      "geometry": {
+                        "type": "Geometry",
+                        "properties": {
+                          "args": [
+                            1.82,
+                            0.045,
+                            0.065
+                          ]
+                        }
+                      },
+                      "material": {
+                        "type": "Material",
+                        "properties": {
+                          "color": "#9aa6a3",
+                          "roughness": 0.78
+                        }
+                      }
+                    }
+                  }
+                ]
+              },
+              {
+                "id": "chiller-terrace-screen",
+                "name": "Green windscreen",
+                "components": {
+                  "transform": {
+                    "type": "Transform",
+                    "properties": {
+                      "position": [
+                        -4.3,
+                        2.52,
+                        -1
+                      ]
+                    }
+                  },
+                  "geometry": {
+                    "type": "Geometry",
+                    "properties": {
+                      "args": [
+                        0.24,
+                        2.04,
+                        11
+                      ]
+                    }
+                  },
+                  "material": {
+                    "type": "Material",
+                    "properties": {
+                      "color": "#426f65",
+                      "roughness": 0.78,
+                      "texture": "/textures/fps/metal.svg",
+                      "repeat": true
+                    }
+                  },
+                  "uv": {
+                    "type": "UVMapping",
+                    "properties": {}
+                  },
+                  "collider": {
+                    "type": "BoxCollider",
+                    "properties": {
+                      "size": [
+                        0.24,
+                        2.04,
+                        11
+                      ]
+                    }
+                  },
+                  "surface": {
+                    "type": "FPSSurface",
+                    "properties": {
+                      "impact": "metal"
+                    }
+                  }
+                }
+              },
+              {
+                "id": "chiller-terrace-route",
+                "name": "Bot flank waypoint",
+                "components": {
+                  "transform": {
+                    "type": "Transform",
+                    "properties": {
+                      "position": [
+                        6,
+                        0,
+                        -5
+                      ]
+                    }
+                  },
+                  "data": {
+                    "type": "Data",
+                    "properties": {
+                      "data": {
+                        "botFlank": true
+                      }
+                    }
+                  }
+                }
+              },
+              {
+                "id": "terrace-link",
+                "name": "Inclined bridge to workshop",
+                "components": {
+                  "transform": {
+                    "type": "Transform",
+                    "properties": {
+                      "position": [
+                        8.125,
+                        2.8,
+                        0
+                      ],
+                      "rotation": [
+                        0,
+                        0,
+                        0.3685595142246347
+                      ]
+                    }
+                  },
+                  "geometry": {
+                    "type": "Geometry",
+                    "properties": {
+                      "args": [
+                        7.771904528492357,
+                        0.2,
+                        2.4
+                      ]
+                    }
+                  },
+                  "material": {
+                    "type": "Material",
+                    "properties": {
+                      "color": "#a6a994",
+                      "texture": "/textures/fps/metal.svg",
+                      "repeat": true
+                    }
+                  },
+                  "uv": {
+                    "type": "UVMapping",
+                    "properties": {}
+                  },
+                  "collider": {
+                    "type": "BoxCollider",
+                    "properties": {
+                      "size": [
+                        7.771904528492357,
+                        0.2,
+                        2.4
+                      ]
+                    }
+                  },
+                  "surface": {
+                    "type": "FPSSurface",
+                    "properties": {
+                      "impact": "metal",
+                      "showOnRadar": false
+                    }
+                  }
+                }
+              }
+            ]
+          },
+          {
+            "id": "tank-court",
+            "name": "East • Water tower court",
+            "components": {
+              "transform": {
+                "type": "Transform",
+                "properties": {
+                  "position": [
+                    31,
+                    0,
+                    0
+                  ]
+                }
+              }
+            },
+            "children": [
+              {
+                "id": "tank-court-house",
+                "name": "Pump house",
+                "components": {
+                  "transform": {
+                    "type": "Transform",
+                    "properties": {
+                      "position": [
+                        1,
+                        1.65,
+                        -3
+                      ]
+                    }
+                  },
+                  "geometry": {
+                    "type": "Geometry",
+                    "properties": {
+                      "args": [
+                        7,
+                        3.3,
+                        7
+                      ]
+                    }
+                  },
+                  "material": {
+                    "type": "Material",
+                    "properties": {
+                      "color": "#b08571",
+                      "roughness": 0.78,
+                      "texture": "/textures/fps/concrete.svg",
+                      "repeat": true
+                    }
+                  },
+                  "uv": {
+                    "type": "UVMapping",
+                    "properties": {}
+                  },
+                  "collider": {
+                    "type": "BoxCollider",
+                    "properties": {
+                      "size": [
+                        7,
+                        3.3,
+                        7
+                      ]
+                    }
+                  },
+                  "surface": {
+                    "type": "FPSSurface",
+                    "properties": {}
+                  }
+                }
+              },
+              {
+                "id": "tank-court-coping",
+                "name": "Snow cap",
+                "components": {
+                  "transform": {
+                    "type": "Transform",
+                    "properties": {
+                      "position": [
+                        1,
+                        3.37,
+                        -3
+                      ]
+                    }
+                  },
+                  "geometry": {
+                    "type": "Geometry",
+                    "properties": {
+                      "args": [
+                        7.25,
+                        0.18,
+                        7.25
+                      ]
+                    }
+                  },
+                  "material": {
+                    "type": "Material",
+                    "properties": {
+                      "color": "#e6eceb",
+                      "roughness": 0.78
+                    }
+                  },
+                  "collider": {
+                    "type": "BoxCollider",
+                    "properties": {
+                      "size": [
+                        7.25,
+                        0.18,
+                        7.25
+                      ]
+                    }
+                  },
+                  "surface": {
+                    "type": "FPSSurface",
+                    "properties": {
+                      "impact": "metal"
+                    }
+                  }
+                }
+              },
+              {
+                "id": "tank-court-leg-2--2",
+                "name": "Tower trestle",
+                "components": {
+                  "transform": {
+                    "type": "Transform",
+                    "properties": {
+                      "position": [
+                        -1,
+                        5.18,
+                        -5
+                      ]
+                    }
+                  },
+                  "geometry": {
+                    "type": "Geometry",
+                    "properties": {
+                      "args": [
+                        0.32,
+                        3.45,
+                        0.32
+                      ]
+                    }
+                  },
+                  "material": {
+                    "type": "Material",
+                    "properties": {
+                      "color": "#494841",
+                      "roughness": 0.78
+                    }
+                  },
+                  "collider": {
+                    "type": "BoxCollider",
+                    "properties": {
+                      "size": [
+                        0.32,
+                        3.45,
+                        0.32
+                      ]
+                    }
+                  },
+                  "surface": {
+                    "type": "FPSSurface",
+                    "properties": {
+                      "impact": "metal"
+                    }
+                  }
+                }
+              },
+              {
+                "id": "tank-court-leg-2-2",
+                "name": "Tower trestle",
+                "components": {
+                  "transform": {
+                    "type": "Transform",
+                    "properties": {
+                      "position": [
+                        -1,
+                        5.18,
+                        -1
+                      ]
+                    }
+                  },
+                  "geometry": {
+                    "type": "Geometry",
+                    "properties": {
+                      "args": [
+                        0.32,
+                        3.45,
+                        0.32
+                      ]
+                    }
+                  },
+                  "material": {
+                    "type": "Material",
+                    "properties": {
+                      "color": "#494841",
+                      "roughness": 0.78
+                    }
+                  },
+                  "collider": {
+                    "type": "BoxCollider",
+                    "properties": {
+                      "size": [
+                        0.32,
+                        3.45,
+                        0.32
+                      ]
+                    }
+                  },
+                  "surface": {
+                    "type": "FPSSurface",
+                    "properties": {
+                      "impact": "metal"
+                    }
+                  }
+                }
+              },
+              {
+                "id": "tank-court-leg2--2",
+                "name": "Tower trestle",
+                "components": {
+                  "transform": {
+                    "type": "Transform",
+                    "properties": {
+                      "position": [
+                        3,
+                        5.18,
+                        -5
+                      ]
+                    }
+                  },
+                  "geometry": {
+                    "type": "Geometry",
+                    "properties": {
+                      "args": [
+                        0.32,
+                        3.45,
+                        0.32
+                      ]
+                    }
+                  },
+                  "material": {
+                    "type": "Material",
+                    "properties": {
+                      "color": "#494841",
+                      "roughness": 0.78
+                    }
+                  },
+                  "collider": {
+                    "type": "BoxCollider",
+                    "properties": {
+                      "size": [
+                        0.32,
+                        3.45,
+                        0.32
+                      ]
+                    }
+                  },
+                  "surface": {
+                    "type": "FPSSurface",
+                    "properties": {
+                      "impact": "metal"
+                    }
+                  }
+                }
+              },
+              {
+                "id": "tank-court-leg2-2",
+                "name": "Tower trestle",
+                "components": {
+                  "transform": {
+                    "type": "Transform",
+                    "properties": {
+                      "position": [
+                        3,
+                        5.18,
+                        -1
+                      ]
+                    }
+                  },
+                  "geometry": {
+                    "type": "Geometry",
+                    "properties": {
+                      "args": [
+                        0.32,
+                        3.45,
+                        0.32
+                      ]
+                    }
+                  },
+                  "material": {
+                    "type": "Material",
+                    "properties": {
+                      "color": "#494841",
+                      "roughness": 0.78
+                    }
+                  },
+                  "collider": {
+                    "type": "BoxCollider",
+                    "properties": {
+                      "size": [
+                        0.32,
+                        3.45,
+                        0.32
+                      ]
+                    }
+                  },
+                  "surface": {
+                    "type": "FPSSurface",
+                    "properties": {
+                      "impact": "metal"
+                    }
+                  }
+                }
+              },
+              {
+                "id": "tank-court-brace-1--1",
+                "name": "Cross brace",
+                "components": {
+                  "transform": {
+                    "type": "Transform",
+                    "properties": {
+                      "position": [
+                        1,
+                        5.2,
+                        -5
+                      ],
+                      "rotation": [
+                        0,
+                        0,
+                        -0.87
+                      ]
+                    }
+                  },
+                  "geometry": {
+                    "type": "Geometry",
+                    "properties": {
+                      "args": [
+                        0.18,
+                        5.17,
+                        0.16
+                      ]
+                    }
+                  },
+                  "material": {
+                    "type": "Material",
+                    "properties": {
+                      "color": "#60574c",
+                      "roughness": 0.78
+                    }
+                  }
+                }
+              },
+              {
+                "id": "tank-court-brace-1-1",
+                "name": "Cross brace",
+                "components": {
+                  "transform": {
+                    "type": "Transform",
+                    "properties": {
+                      "position": [
+                        1,
+                        5.2,
+                        -5
+                      ],
+                      "rotation": [
+                        0,
+                        0,
+                        0.87
+                      ]
+                    }
+                  },
+                  "geometry": {
+                    "type": "Geometry",
+                    "properties": {
+                      "args": [
+                        0.18,
+                        5.17,
+                        0.16
+                      ]
+                    }
+                  },
+                  "material": {
+                    "type": "Material",
+                    "properties": {
+                      "color": "#60574c",
+                      "roughness": 0.78
+                    }
+                  }
+                }
+              },
+              {
+                "id": "tank-court-brace1--1",
+                "name": "Cross brace",
+                "components": {
+                  "transform": {
+                    "type": "Transform",
+                    "properties": {
+                      "position": [
+                        1,
+                        5.2,
+                        -1
+                      ],
+                      "rotation": [
+                        0,
+                        0,
+                        -0.87
+                      ]
+                    }
+                  },
+                  "geometry": {
+                    "type": "Geometry",
+                    "properties": {
+                      "args": [
+                        0.18,
+                        5.17,
+                        0.16
+                      ]
+                    }
+                  },
+                  "material": {
+                    "type": "Material",
+                    "properties": {
+                      "color": "#60574c",
+                      "roughness": 0.78
+                    }
+                  }
+                }
+              },
+              {
+                "id": "tank-court-brace1-1",
+                "name": "Cross brace",
+                "components": {
+                  "transform": {
+                    "type": "Transform",
+                    "properties": {
+                      "position": [
+                        1,
+                        5.2,
+                        -1
+                      ],
+                      "rotation": [
+                        0,
+                        0,
+                        0.87
+                      ]
+                    }
+                  },
+                  "geometry": {
+                    "type": "Geometry",
+                    "properties": {
+                      "args": [
+                        0.18,
+                        5.17,
+                        0.16
+                      ]
+                    }
+                  },
+                  "material": {
+                    "type": "Material",
+                    "properties": {
+                      "color": "#60574c",
+                      "roughness": 0.78
+                    }
+                  }
+                }
+              },
+              {
+                "id": "tank-court-tank",
+                "name": "Banded water cistern",
+                "components": {
+                  "transform": {
+                    "type": "Transform",
+                    "properties": {
+                      "position": [
+                        1,
+                        9,
+                        -3
+                      ]
+                    }
+                  },
+                  "geometry": {
+                    "type": "Geometry",
+                    "properties": {
+                      "geometryType": "cylinder",
+                      "args": [
+                        3,
+                        3,
+                        4.4,
+                        28
+                      ]
+                    }
+                  },
+                  "material": {
+                    "type": "Material",
+                    "properties": {
+                      "color": "#90745b",
+                      "roughness": 0.78,
+                      "texture": "/textures/fps/metal.svg",
+                      "repeat": true
+                    }
+                  },
+                  "uv": {
+                    "type": "UVMapping",
+                    "properties": {}
+                  },
+                  "collider": {
+                    "type": "BoxCollider",
+                    "properties": {
+                      "size": [
+                        5.5,
+                        4.4,
+                        5.5
+                      ]
+                    }
+                  },
+                  "surface": {
+                    "type": "FPSSurface",
+                    "properties": {
+                      "impact": "metal"
+                    }
+                  }
+                }
+              },
+              {
+                "id": "tank-court-band7",
+                "name": "Steel hoop",
+                "components": {
+                  "transform": {
+                    "type": "Transform",
+                    "properties": {
+                      "position": [
+                        1,
+                        7,
+                        -3
+                      ]
+                    }
+                  },
+                  "geometry": {
+                    "type": "Geometry",
+                    "properties": {
+                      "geometryType": "cylinder",
+                      "args": [
+                        3.055,
+                        3.055,
+                        0.11,
+                        28
+                      ]
+                    }
+                  },
+                  "material": {
+                    "type": "Material",
+                    "properties": {
+                      "color": "#494d49",
+                      "roughness": 0.78
+                    }
+                  }
+                }
+              },
+              {
+                "id": "tank-court-band8.4",
+                "name": "Steel hoop",
+                "components": {
+                  "transform": {
+                    "type": "Transform",
+                    "properties": {
+                      "position": [
+                        1,
+                        8.4,
+                        -3
+                      ]
+                    }
+                  },
+                  "geometry": {
+                    "type": "Geometry",
+                    "properties": {
+                      "geometryType": "cylinder",
+                      "args": [
+                        3.055,
+                        3.055,
+                        0.11,
+                        28
+                      ]
+                    }
+                  },
+                  "material": {
+                    "type": "Material",
+                    "properties": {
+                      "color": "#494d49",
+                      "roughness": 0.78
+                    }
+                  }
+                }
+              },
+              {
+                "id": "tank-court-band9.8",
+                "name": "Steel hoop",
+                "components": {
+                  "transform": {
+                    "type": "Transform",
+                    "properties": {
+                      "position": [
+                        1,
+                        9.8,
+                        -3
+                      ]
+                    }
+                  },
+                  "geometry": {
+                    "type": "Geometry",
+                    "properties": {
+                      "geometryType": "cylinder",
+                      "args": [
+                        3.055,
+                        3.055,
+                        0.11,
+                        28
+                      ]
+                    }
+                  },
+                  "material": {
+                    "type": "Material",
+                    "properties": {
+                      "color": "#494d49",
+                      "roughness": 0.78
+                    }
+                  }
+                }
+              },
+              {
+                "id": "tank-court-band11",
+                "name": "Steel hoop",
+                "components": {
+                  "transform": {
+                    "type": "Transform",
+                    "properties": {
+                      "position": [
+                        1,
+                        11,
+                        -3
+                      ]
+                    }
+                  },
+                  "geometry": {
+                    "type": "Geometry",
+                    "properties": {
+                      "geometryType": "cylinder",
+                      "args": [
+                        3.055,
+                        3.055,
+                        0.11,
+                        28
+                      ]
+                    }
+                  },
+                  "material": {
+                    "type": "Material",
+                    "properties": {
+                      "color": "#494d49",
+                      "roughness": 0.78
+                    }
+                  }
+                }
+              },
+              {
+                "id": "tank-court-lid",
+                "name": "Conical snow cap",
+                "components": {
+                  "transform": {
+                    "type": "Transform",
+                    "properties": {
+                      "position": [
+                        1,
+                        11.85,
+                        -3
+                      ]
+                    }
+                  },
+                  "geometry": {
+                    "type": "Geometry",
+                    "properties": {
+                      "geometryType": "cylinder",
+                      "args": [
+                        0.15,
+                        3.22,
+                        1.35,
+                        28
+                      ]
+                    }
+                  },
+                  "material": {
+                    "type": "Material",
+                    "properties": {
+                      "color": "#cbd3d2",
+                      "roughness": 0.78
+                    }
+                  }
+                }
+              },
+              {
+                "id": "tank-court-curb10",
+                "name": "Skylight curb",
+                "components": {
+                  "transform": {
+                    "type": "Transform",
+                    "properties": {
+                      "position": [
+                        -5,
+                        0.39,
+                        10
+                      ]
+                    }
+                  },
+                  "geometry": {
+                    "type": "Geometry",
+                    "properties": {
+                      "args": [
+                        3.55,
+                        0.78,
+                        5.7
+                      ]
+                    }
+                  },
+                  "material": {
+                    "type": "Material",
+                    "properties": {
+                      "color": "#64727a",
+                      "roughness": 0.78
+                    }
+                  },
+                  "collider": {
+                    "type": "BoxCollider",
+                    "properties": {
+                      "size": [
+                        3.55,
+                        0.78,
+                        5.7
+                      ]
+                    }
+                  },
+                  "surface": {
+                    "type": "FPSSurface",
+                    "properties": {
+                      "impact": "metal"
+                    }
+                  }
+                }
+              },
+              {
+                "id": "tank-court-glass10-1",
+                "name": "Skylight panes",
+                "components": {
+                  "transform": {
+                    "type": "Transform",
+                    "properties": {
+                      "position": [
+                        -5.83,
+                        1,
+                        10
+                      ],
+                      "rotation": [
+                        0,
+                        0,
+                        0.3
+                      ]
+                    }
+                  },
+                  "geometry": {
+                    "type": "Geometry",
+                    "properties": {
+                      "args": [
+                        1.84,
+                        0.14,
+                        5.45
+                      ]
+                    }
+                  },
+                  "material": {
+                    "type": "Material",
+                    "properties": {
+                      "color": "#7499a4",
+                      "roughness": 0.78
+                    }
+                  },
+                  "collider": {
+                    "type": "BoxCollider",
+                    "properties": {
+                      "size": [
+                        1.84,
+                        0.14,
+                        5.45
+                      ]
+                    }
+                  },
+                  "surface": {
+                    "type": "FPSSurface",
+                    "properties": {
+                      "impact": "metal",
+                      "showOnRadar": false
+                    }
+                  }
+                }
+              },
+              {
+                "id": "tank-court-glass101",
+                "name": "Skylight panes",
+                "components": {
+                  "transform": {
+                    "type": "Transform",
+                    "properties": {
+                      "position": [
+                        -4.17,
+                        1,
+                        10
+                      ],
+                      "rotation": [
+                        0,
+                        0,
+                        -0.3
+                      ]
+                    }
+                  },
+                  "geometry": {
+                    "type": "Geometry",
+                    "properties": {
+                      "args": [
+                        1.84,
+                        0.14,
+                        5.45
+                      ]
+                    }
+                  },
+                  "material": {
+                    "type": "Material",
+                    "properties": {
+                      "color": "#7499a4",
+                      "roughness": 0.78
+                    }
+                  },
+                  "collider": {
+                    "type": "BoxCollider",
+                    "properties": {
+                      "size": [
+                        1.84,
+                        0.14,
+                        5.45
+                      ]
+                    }
+                  },
+                  "surface": {
+                    "type": "FPSSurface",
+                    "properties": {
+                      "impact": "metal",
+                      "showOnRadar": false
+                    }
+                  }
+                }
+              },
+              {
+                "id": "tank-court-rib10--2.6",
+                "name": "Glazing bar",
+                "components": {
+                  "transform": {
+                    "type": "Transform",
+                    "properties": {
+                      "position": [
+                        -5,
+                        1.14,
+                        7.4
+                      ]
+                    }
+                  },
+                  "geometry": {
+                    "type": "Geometry",
+                    "properties": {
+                      "args": [
+                        3.36,
+                        0.1,
+                        0.1
+                      ]
+                    }
+                  },
+                  "material": {
+                    "type": "Material",
+                    "properties": {
+                      "color": "#cdd5d4",
+                      "roughness": 0.78
+                    }
+                  }
+                }
+              },
+              {
+                "id": "tank-court-rib10-0",
+                "name": "Glazing bar",
+                "components": {
+                  "transform": {
+                    "type": "Transform",
+                    "properties": {
+                      "position": [
+                        -5,
+                        1.14,
+                        10
+                      ]
+                    }
+                  },
+                  "geometry": {
+                    "type": "Geometry",
+                    "properties": {
+                      "args": [
+                        3.36,
+                        0.1,
+                        0.1
+                      ]
+                    }
+                  },
+                  "material": {
+                    "type": "Material",
+                    "properties": {
+                      "color": "#cdd5d4",
+                      "roughness": 0.78
+                    }
+                  }
+                }
+              },
+              {
+                "id": "tank-court-rib10-2.6",
+                "name": "Glazing bar",
+                "components": {
+                  "transform": {
+                    "type": "Transform",
+                    "properties": {
+                      "position": [
+                        -5,
+                        1.14,
+                        12.6
+                      ]
+                    }
+                  },
+                  "geometry": {
+                    "type": "Geometry",
+                    "properties": {
+                      "args": [
+                        3.36,
+                        0.1,
+                        0.1
+                      ]
+                    }
+                  },
+                  "material": {
+                    "type": "Material",
+                    "properties": {
+                      "color": "#cdd5d4",
+                      "roughness": 0.78
+                    }
+                  }
+                }
+              },
+              {
+                "id": "tank-court-curb-15",
+                "name": "Skylight curb",
+                "components": {
+                  "transform": {
+                    "type": "Transform",
+                    "properties": {
+                      "position": [
+                        5,
+                        0.39,
+                        -15
+                      ]
+                    }
+                  },
+                  "geometry": {
+                    "type": "Geometry",
+                    "properties": {
+                      "args": [
+                        3.55,
+                        0.78,
+                        5.7
+                      ]
+                    }
+                  },
+                  "material": {
+                    "type": "Material",
+                    "properties": {
+                      "color": "#64727a",
+                      "roughness": 0.78
+                    }
+                  },
+                  "collider": {
+                    "type": "BoxCollider",
+                    "properties": {
+                      "size": [
+                        3.55,
+                        0.78,
+                        5.7
+                      ]
+                    }
+                  },
+                  "surface": {
+                    "type": "FPSSurface",
+                    "properties": {
+                      "impact": "metal"
+                    }
+                  }
+                }
+              },
+              {
+                "id": "tank-court-glass-15-1",
+                "name": "Skylight panes",
+                "components": {
+                  "transform": {
+                    "type": "Transform",
+                    "properties": {
+                      "position": [
+                        4.17,
+                        1,
+                        -15
+                      ],
+                      "rotation": [
+                        0,
+                        0,
+                        0.3
+                      ]
+                    }
+                  },
+                  "geometry": {
+                    "type": "Geometry",
+                    "properties": {
+                      "args": [
+                        1.84,
+                        0.14,
+                        5.45
+                      ]
+                    }
+                  },
+                  "material": {
+                    "type": "Material",
+                    "properties": {
+                      "color": "#7499a4",
+                      "roughness": 0.78
+                    }
+                  },
+                  "collider": {
+                    "type": "BoxCollider",
+                    "properties": {
+                      "size": [
+                        1.84,
+                        0.14,
+                        5.45
+                      ]
+                    }
+                  },
+                  "surface": {
+                    "type": "FPSSurface",
+                    "properties": {
+                      "impact": "metal",
+                      "showOnRadar": false
+                    }
+                  }
+                }
+              },
+              {
+                "id": "tank-court-glass-151",
+                "name": "Skylight panes",
+                "components": {
+                  "transform": {
+                    "type": "Transform",
+                    "properties": {
+                      "position": [
+                        5.83,
+                        1,
+                        -15
+                      ],
+                      "rotation": [
+                        0,
+                        0,
+                        -0.3
+                      ]
+                    }
+                  },
+                  "geometry": {
+                    "type": "Geometry",
+                    "properties": {
+                      "args": [
+                        1.84,
+                        0.14,
+                        5.45
+                      ]
+                    }
+                  },
+                  "material": {
+                    "type": "Material",
+                    "properties": {
+                      "color": "#7499a4",
+                      "roughness": 0.78
+                    }
+                  },
+                  "collider": {
+                    "type": "BoxCollider",
+                    "properties": {
+                      "size": [
+                        1.84,
+                        0.14,
+                        5.45
+                      ]
+                    }
+                  },
+                  "surface": {
+                    "type": "FPSSurface",
+                    "properties": {
+                      "impact": "metal",
+                      "showOnRadar": false
+                    }
+                  }
+                }
+              },
+              {
+                "id": "tank-court-rib-15--2.6",
+                "name": "Glazing bar",
+                "components": {
+                  "transform": {
+                    "type": "Transform",
+                    "properties": {
+                      "position": [
+                        5,
+                        1.14,
+                        -17.6
+                      ]
+                    }
+                  },
+                  "geometry": {
+                    "type": "Geometry",
+                    "properties": {
+                      "args": [
+                        3.36,
+                        0.1,
+                        0.1
+                      ]
+                    }
+                  },
+                  "material": {
+                    "type": "Material",
+                    "properties": {
+                      "color": "#cdd5d4",
+                      "roughness": 0.78
+                    }
+                  }
+                }
+              },
+              {
+                "id": "tank-court-rib-15-0",
+                "name": "Glazing bar",
+                "components": {
+                  "transform": {
+                    "type": "Transform",
+                    "properties": {
+                      "position": [
+                        5,
+                        1.14,
+                        -15
+                      ]
+                    }
+                  },
+                  "geometry": {
+                    "type": "Geometry",
+                    "properties": {
+                      "args": [
+                        3.36,
+                        0.1,
+                        0.1
+                      ]
+                    }
+                  },
+                  "material": {
+                    "type": "Material",
+                    "properties": {
+                      "color": "#cdd5d4",
+                      "roughness": 0.78
+                    }
+                  }
+                }
+              },
+              {
+                "id": "tank-court-rib-15-2.6",
+                "name": "Glazing bar",
+                "components": {
+                  "transform": {
+                    "type": "Transform",
+                    "properties": {
+                      "position": [
+                        5,
+                        1.14,
+                        -12.4
+                      ]
+                    }
+                  },
+                  "geometry": {
+                    "type": "Geometry",
+                    "properties": {
+                      "args": [
+                        3.36,
+                        0.1,
+                        0.1
+                      ]
+                    }
+                  },
+                  "material": {
+                    "type": "Material",
+                    "properties": {
+                      "color": "#cdd5d4",
+                      "roughness": 0.78
+                    }
+                  }
+                }
+              },
+              {
+                "id": "tank-court-route",
+                "name": "Bot flank waypoint",
+                "components": {
+                  "transform": {
+                    "type": "Transform",
+                    "properties": {
+                      "position": [
+                        -6,
+                        0,
+                        -7
+                      ]
+                    }
+                  },
+                  "data": {
+                    "type": "Data",
+                    "properties": {
+                      "data": {
+                        "botFlank": true
+                      }
+                    }
+                  }
+                }
+              }
+            ]
+          },
+          {
+            "id": "roof-skyline",
+            "name": "Midtown skyline",
+            "components": {
+              "transform": {
+                "type": "Transform",
+                "properties": {}
+              }
+            },
+            "children": [
+              {
+                "id": "roof-skyline-base",
+                "name": "Hotel facade below parapets",
+                "components": {
+                  "transform": {
+                    "type": "Transform",
+                    "properties": {
+                      "position": [
+                        0,
+                        -9,
+                        0
+                      ]
+                    }
+                  },
+                  "geometry": {
+                    "type": "Geometry",
+                    "properties": {
+                      "args": [
+                        86.9,
+                        17.8,
+                        50.9
+                      ]
+                    }
+                  },
+                  "material": {
+                    "type": "Material",
+                    "properties": {
+                      "color": "#ad9d8e",
+                      "roughness": 0.78,
+                      "texture": "/textures/fps/office-windows.jpg",
+                      "repeat": true
+                    }
+                  },
+                  "uv": {
+                    "type": "UVMapping",
+                    "properties": {
+                      "unitsPerTile": 9
+                    }
+                  }
+                }
+              },
+              {
+                "id": "roof-skyline-tower0",
+                "name": "Office tower",
+                "components": {
+                  "transform": {
+                    "type": "Transform",
+                    "properties": {
+                      "position": [
+                        -48,
+                        1,
+                        -47
+                      ]
+                    }
+                  },
+                  "geometry": {
+                    "type": "Geometry",
+                    "properties": {
+                      "args": [
+                        16,
+                        50,
+                        13
+                      ]
+                    }
+                  },
+                  "material": {
+                    "type": "Material",
+                    "properties": {
+                      "color": "#b8c8cf",
+                      "roughness": 0.78,
+                      "texture": "/textures/fps/office-windows.jpg",
+                      "repeat": true
+                    }
+                  },
+                  "uv": {
+                    "type": "UVMapping",
+                    "properties": {
+                      "unitsPerTile": 10
+                    }
+                  }
+                }
+              },
+              {
+                "id": "roof-skyline-tower1",
+                "name": "Office tower",
+                "components": {
+                  "transform": {
+                    "type": "Transform",
+                    "properties": {
+                      "position": [
+                        -22,
+                        9.5,
+                        -58
+                      ]
+                    }
+                  },
+                  "geometry": {
+                    "type": "Geometry",
+                    "properties": {
+                      "args": [
+                        18,
+                        67,
+                        16
+                      ]
+                    }
+                  },
+                  "material": {
+                    "type": "Material",
+                    "properties": {
+                      "color": "#a7b2c3",
+                      "roughness": 0.78,
+                      "texture": "/textures/fps/office-windows.jpg",
+                      "repeat": true
+                    }
+                  },
+                  "uv": {
+                    "type": "UVMapping",
+                    "properties": {
+                      "unitsPerTile": 10
+                    }
+                  }
+                }
+              },
+              {
+                "id": "roof-skyline-crown1",
+                "name": "Setback crown",
+                "components": {
+                  "transform": {
+                    "type": "Transform",
+                    "properties": {
+                      "position": [
+                        -22,
+                        45,
+                        -58
+                      ]
+                    }
+                  },
+                  "geometry": {
+                    "type": "Geometry",
+                    "properties": {
+                      "args": [
+                        14.040000000000001,
+                        4,
+                        12.8
+                      ]
+                    }
+                  },
+                  "material": {
+                    "type": "Material",
+                    "properties": {
+                      "color": "#a7b2c3",
+                      "roughness": 0.78,
+                      "texture": "/textures/fps/office-windows.jpg",
+                      "repeat": true
+                    }
+                  },
+                  "uv": {
+                    "type": "UVMapping",
+                    "properties": {
+                      "unitsPerTile": 10
+                    }
+                  }
+                }
+              },
+              {
+                "id": "roof-skyline-tower2",
+                "name": "Office tower",
+                "components": {
+                  "transform": {
+                    "type": "Transform",
+                    "properties": {
+                      "position": [
+                        3,
+                        4.5,
+                        -55
+                      ]
+                    }
+                  },
+                  "geometry": {
+                    "type": "Geometry",
+                    "properties": {
+                      "args": [
+                        15,
+                        57,
+                        17
+                      ]
+                    }
+                  },
+                  "material": {
+                    "type": "Material",
+                    "properties": {
+                      "color": "#c2b5a9",
+                      "roughness": 0.78,
+                      "texture": "/textures/fps/office-windows.jpg",
+                      "repeat": true
+                    }
+                  },
+                  "uv": {
+                    "type": "UVMapping",
+                    "properties": {
+                      "unitsPerTile": 10
+                    }
+                  }
+                }
+              },
+              {
+                "id": "roof-skyline-crown2",
+                "name": "Setback crown",
+                "components": {
+                  "transform": {
+                    "type": "Transform",
+                    "properties": {
+                      "position": [
+                        3,
+                        35,
+                        -55
+                      ]
+                    }
+                  },
+                  "geometry": {
+                    "type": "Geometry",
+                    "properties": {
+                      "args": [
+                        11.700000000000001,
+                        4,
+                        13.600000000000001
+                      ]
+                    }
+                  },
+                  "material": {
+                    "type": "Material",
+                    "properties": {
+                      "color": "#c2b5a9",
+                      "roughness": 0.78,
+                      "texture": "/textures/fps/office-windows.jpg",
+                      "repeat": true
+                    }
+                  },
+                  "uv": {
+                    "type": "UVMapping",
+                    "properties": {
+                      "unitsPerTile": 10
+                    }
+                  }
+                }
+              },
+              {
+                "id": "roof-skyline-tower3",
+                "name": "Office tower",
+                "components": {
+                  "transform": {
+                    "type": "Transform",
+                    "properties": {
+                      "position": [
+                        34,
+                        13,
+                        -52
+                      ]
+                    }
+                  },
+                  "geometry": {
+                    "type": "Geometry",
+                    "properties": {
+                      "args": [
+                        20,
+                        74,
+                        16
+                      ]
+                    }
+                  },
+                  "material": {
+                    "type": "Material",
+                    "properties": {
+                      "color": "#b8c8cf",
+                      "roughness": 0.78,
+                      "texture": "/textures/fps/office-windows.jpg",
+                      "repeat": true
+                    }
+                  },
+                  "uv": {
+                    "type": "UVMapping",
+                    "properties": {
+                      "unitsPerTile": 10
+                    }
+                  }
+                }
+              },
+              {
+                "id": "roof-skyline-tower4",
+                "name": "Office tower",
+                "components": {
+                  "transform": {
+                    "type": "Transform",
+                    "properties": {
+                      "position": [
+                        57,
+                        1.5,
+                        -35
+                      ]
+                    }
+                  },
+                  "geometry": {
+                    "type": "Geometry",
+                    "properties": {
+                      "args": [
+                        14,
+                        51,
+                        18
+                      ]
+                    }
+                  },
+                  "material": {
+                    "type": "Material",
+                    "properties": {
+                      "color": "#a7b2c3",
+                      "roughness": 0.78,
+                      "texture": "/textures/fps/office-windows.jpg",
+                      "repeat": true
+                    }
+                  },
+                  "uv": {
+                    "type": "UVMapping",
+                    "properties": {
+                      "unitsPerTile": 10
+                    }
+                  }
+                }
+              },
+              {
+                "id": "roof-skyline-crown4",
+                "name": "Setback crown",
+                "components": {
+                  "transform": {
+                    "type": "Transform",
+                    "properties": {
+                      "position": [
+                        57,
+                        29,
+                        -35
+                      ]
+                    }
+                  },
+                  "geometry": {
+                    "type": "Geometry",
+                    "properties": {
+                      "args": [
+                        10.92,
+                        4,
+                        14.4
+                      ]
+                    }
+                  },
+                  "material": {
+                    "type": "Material",
+                    "properties": {
+                      "color": "#a7b2c3",
+                      "roughness": 0.78,
+                      "texture": "/textures/fps/office-windows.jpg",
+                      "repeat": true
+                    }
+                  },
+                  "uv": {
+                    "type": "UVMapping",
+                    "properties": {
+                      "unitsPerTile": 10
+                    }
+                  }
+                }
+              },
+              {
+                "id": "roof-skyline-tower5",
+                "name": "Office tower",
+                "components": {
+                  "transform": {
+                    "type": "Transform",
+                    "properties": {
+                      "position": [
+                        67,
+                        8,
+                        -6
+                      ]
+                    }
+                  },
+                  "geometry": {
+                    "type": "Geometry",
+                    "properties": {
+                      "args": [
+                        16,
+                        64,
+                        15
+                      ]
+                    }
+                  },
+                  "material": {
+                    "type": "Material",
+                    "properties": {
+                      "color": "#c2b5a9",
+                      "roughness": 0.78,
+                      "texture": "/textures/fps/office-windows.jpg",
+                      "repeat": true
+                    }
+                  },
+                  "uv": {
+                    "type": "UVMapping",
+                    "properties": {
+                      "unitsPerTile": 10
+                    }
+                  }
+                }
+              },
+              {
+                "id": "roof-skyline-crown5",
+                "name": "Setback crown",
+                "components": {
+                  "transform": {
+                    "type": "Transform",
+                    "properties": {
+                      "position": [
+                        67,
+                        42,
+                        -6
+                      ]
+                    }
+                  },
+                  "geometry": {
+                    "type": "Geometry",
+                    "properties": {
+                      "args": [
+                        12.48,
+                        4,
+                        12
+                      ]
+                    }
+                  },
+                  "material": {
+                    "type": "Material",
+                    "properties": {
+                      "color": "#c2b5a9",
+                      "roughness": 0.78,
+                      "texture": "/textures/fps/office-windows.jpg",
+                      "repeat": true
+                    }
+                  },
+                  "uv": {
+                    "type": "UVMapping",
+                    "properties": {
+                      "unitsPerTile": 10
+                    }
+                  }
+                }
+              },
+              {
+                "id": "roof-skyline-tower6",
+                "name": "Office tower",
+                "components": {
+                  "transform": {
+                    "type": "Transform",
+                    "properties": {
+                      "position": [
+                        64,
+                        1.5,
+                        24
+                      ]
+                    }
+                  },
+                  "geometry": {
+                    "type": "Geometry",
+                    "properties": {
+                      "args": [
+                        14,
+                        51,
+                        16
+                      ]
+                    }
+                  },
+                  "material": {
+                    "type": "Material",
+                    "properties": {
+                      "color": "#b8c8cf",
+                      "roughness": 0.78,
+                      "texture": "/textures/fps/office-windows.jpg",
+                      "repeat": true
+                    }
+                  },
+                  "uv": {
+                    "type": "UVMapping",
+                    "properties": {
+                      "unitsPerTile": 10
+                    }
+                  }
+                }
+              },
+              {
+                "id": "roof-skyline-tower7",
+                "name": "Office tower",
+                "components": {
+                  "transform": {
+                    "type": "Transform",
+                    "properties": {
+                      "position": [
+                        44,
+                        5,
+                        52
+                      ]
+                    }
+                  },
+                  "geometry": {
+                    "type": "Geometry",
+                    "properties": {
+                      "args": [
+                        18,
+                        58,
+                        16
+                      ]
+                    }
+                  },
+                  "material": {
+                    "type": "Material",
+                    "properties": {
+                      "color": "#a7b2c3",
+                      "roughness": 0.78,
+                      "texture": "/textures/fps/office-windows.jpg",
+                      "repeat": true
+                    }
+                  },
+                  "uv": {
+                    "type": "UVMapping",
+                    "properties": {
+                      "unitsPerTile": 10
+                    }
+                  }
+                }
+              },
+              {
+                "id": "roof-skyline-crown7",
+                "name": "Setback crown",
+                "components": {
+                  "transform": {
+                    "type": "Transform",
+                    "properties": {
+                      "position": [
+                        44,
+                        36,
+                        52
+                      ]
+                    }
+                  },
+                  "geometry": {
+                    "type": "Geometry",
+                    "properties": {
+                      "args": [
+                        14.040000000000001,
+                        4,
+                        12.8
+                      ]
+                    }
+                  },
+                  "material": {
+                    "type": "Material",
+                    "properties": {
+                      "color": "#a7b2c3",
+                      "roughness": 0.78,
+                      "texture": "/textures/fps/office-windows.jpg",
+                      "repeat": true
+                    }
+                  },
+                  "uv": {
+                    "type": "UVMapping",
+                    "properties": {
+                      "unitsPerTile": 10
+                    }
+                  }
+                }
+              },
+              {
+                "id": "roof-skyline-tower8",
+                "name": "Office tower",
+                "components": {
+                  "transform": {
+                    "type": "Transform",
+                    "properties": {
+                      "position": [
+                        13,
+                        10.5,
+                        60
+                      ]
+                    }
+                  },
+                  "geometry": {
+                    "type": "Geometry",
+                    "properties": {
+                      "args": [
+                        19,
+                        69,
+                        18
+                      ]
+                    }
+                  },
+                  "material": {
+                    "type": "Material",
+                    "properties": {
+                      "color": "#c2b5a9",
+                      "roughness": 0.78,
+                      "texture": "/textures/fps/office-windows.jpg",
+                      "repeat": true
+                    }
+                  },
+                  "uv": {
+                    "type": "UVMapping",
+                    "properties": {
+                      "unitsPerTile": 10
+                    }
+                  }
+                }
+              },
+              {
+                "id": "roof-skyline-crown8",
+                "name": "Setback crown",
+                "components": {
+                  "transform": {
+                    "type": "Transform",
+                    "properties": {
+                      "position": [
+                        13,
+                        47,
+                        60
+                      ]
+                    }
+                  },
+                  "geometry": {
+                    "type": "Geometry",
+                    "properties": {
+                      "args": [
+                        14.82,
+                        4,
+                        14.4
+                      ]
+                    }
+                  },
+                  "material": {
+                    "type": "Material",
+                    "properties": {
+                      "color": "#c2b5a9",
+                      "roughness": 0.78,
+                      "texture": "/textures/fps/office-windows.jpg",
+                      "repeat": true
+                    }
+                  },
+                  "uv": {
+                    "type": "UVMapping",
+                    "properties": {
+                      "unitsPerTile": 10
+                    }
+                  }
+                }
+              },
+              {
+                "id": "roof-skyline-tower9",
+                "name": "Office tower",
+                "components": {
+                  "transform": {
+                    "type": "Transform",
+                    "properties": {
+                      "position": [
+                        -14,
+                        2,
+                        52
+                      ]
+                    }
+                  },
+                  "geometry": {
+                    "type": "Geometry",
+                    "properties": {
+                      "args": [
+                        13,
+                        52,
+                        15
+                      ]
+                    }
+                  },
+                  "material": {
+                    "type": "Material",
+                    "properties": {
+                      "color": "#b8c8cf",
+                      "roughness": 0.78,
+                      "texture": "/textures/fps/office-windows.jpg",
+                      "repeat": true
+                    }
+                  },
+                  "uv": {
+                    "type": "UVMapping",
+                    "properties": {
+                      "unitsPerTile": 10
+                    }
+                  }
+                }
+              },
+              {
+                "id": "roof-skyline-tower10",
+                "name": "Office tower",
+                "components": {
+                  "transform": {
+                    "type": "Transform",
+                    "properties": {
+                      "position": [
+                        -42,
+                        7.5,
+                        56
+                      ]
+                    }
+                  },
+                  "geometry": {
+                    "type": "Geometry",
+                    "properties": {
+                      "args": [
+                        18,
+                        63,
+                        17
+                      ]
+                    }
+                  },
+                  "material": {
+                    "type": "Material",
+                    "properties": {
+                      "color": "#a7b2c3",
+                      "roughness": 0.78,
+                      "texture": "/textures/fps/office-windows.jpg",
+                      "repeat": true
+                    }
+                  },
+                  "uv": {
+                    "type": "UVMapping",
+                    "properties": {
+                      "unitsPerTile": 10
+                    }
+                  }
+                }
+              },
+              {
+                "id": "roof-skyline-crown10",
+                "name": "Setback crown",
+                "components": {
+                  "transform": {
+                    "type": "Transform",
+                    "properties": {
+                      "position": [
+                        -42,
+                        41,
+                        56
+                      ]
+                    }
+                  },
+                  "geometry": {
+                    "type": "Geometry",
+                    "properties": {
+                      "args": [
+                        14.040000000000001,
+                        4,
+                        13.600000000000001
+                      ]
+                    }
+                  },
+                  "material": {
+                    "type": "Material",
+                    "properties": {
+                      "color": "#a7b2c3",
+                      "roughness": 0.78,
+                      "texture": "/textures/fps/office-windows.jpg",
+                      "repeat": true
+                    }
+                  },
+                  "uv": {
+                    "type": "UVMapping",
+                    "properties": {
+                      "unitsPerTile": 10
+                    }
+                  }
+                }
+              },
+              {
+                "id": "roof-skyline-tower11",
+                "name": "Office tower",
+                "components": {
+                  "transform": {
+                    "type": "Transform",
+                    "properties": {
+                      "position": [
+                        -64,
+                        4,
+                        29
+                      ]
+                    }
+                  },
+                  "geometry": {
+                    "type": "Geometry",
+                    "properties": {
+                      "args": [
+                        16,
+                        56,
+                        14
+                      ]
+                    }
+                  },
+                  "material": {
+                    "type": "Material",
+                    "properties": {
+                      "color": "#c2b5a9",
+                      "roughness": 0.78,
+                      "texture": "/textures/fps/office-windows.jpg",
+                      "repeat": true
+                    }
+                  },
+                  "uv": {
+                    "type": "UVMapping",
+                    "properties": {
+                      "unitsPerTile": 10
+                    }
+                  }
+                }
+              },
+              {
+                "id": "roof-skyline-crown11",
+                "name": "Setback crown",
+                "components": {
+                  "transform": {
+                    "type": "Transform",
+                    "properties": {
+                      "position": [
+                        -64,
+                        34,
+                        29
+                      ]
+                    }
+                  },
+                  "geometry": {
+                    "type": "Geometry",
+                    "properties": {
+                      "args": [
+                        12.48,
+                        4,
+                        11.200000000000001
+                      ]
+                    }
+                  },
+                  "material": {
+                    "type": "Material",
+                    "properties": {
+                      "color": "#c2b5a9",
+                      "roughness": 0.78,
+                      "texture": "/textures/fps/office-windows.jpg",
+                      "repeat": true
+                    }
+                  },
+                  "uv": {
+                    "type": "UVMapping",
+                    "properties": {
+                      "unitsPerTile": 10
+                    }
+                  }
+                }
+              },
+              {
+                "id": "roof-skyline-tower12",
+                "name": "Office tower",
+                "components": {
+                  "transform": {
+                    "type": "Transform",
+                    "properties": {
+                      "position": [
+                        -67,
+                        12,
+                        -7
+                      ]
+                    }
+                  },
+                  "geometry": {
+                    "type": "Geometry",
+                    "properties": {
+                      "args": [
+                        16,
+                        72,
+                        19
+                      ]
+                    }
+                  },
+                  "material": {
+                    "type": "Material",
+                    "properties": {
+                      "color": "#b8c8cf",
+                      "roughness": 0.78,
+                      "texture": "/textures/fps/office-windows.jpg",
+                      "repeat": true
+                    }
+                  },
+                  "uv": {
+                    "type": "UVMapping",
+                    "properties": {
+                      "unitsPerTile": 10
+                    }
+                  }
+                }
+              }
+            ]
           }
         ]
       },
@@ -5734,28 +9526,28 @@
                 "properties": {
                   "geometryType": "plane",
                   "args": [
-                    90,
-                    100
+                    87,
+                    51
                   ]
                 }
               },
               "uv": {
                 "type": "UVMapping",
                 "properties": {
-                  "unitsPerTile": 3
+                  "unitsPerTile": 9
                 }
               },
               "material": {
                 "type": "Material",
                 "properties": {
-                  "texture": "/textures/fps/asphalt.svg",
-                  "color": "#a1a59c",
+                  "texture": "/textures/fps/frosted-roof.jpg",
+                  "color": "#e9edf1",
                   "roughness": 0.96,
                   "repeat": true,
                   "normalMapTexture": "/textures/grassworld/ground-normal.jpg",
                   "normalScale": [
-                    0.2,
-                    0.2
+                    0.06,
+                    0.06
                   ]
                 }
               },
@@ -5763,8 +9555,8 @@
                 "type": "BoxCollider",
                 "properties": {
                   "size": [
-                    90,
-                    100,
+                    87,
+                    51,
                     0.2
                   ],
                   "center": [
@@ -5885,7 +9677,7 @@
                 "type": "Transform",
                 "properties": {
                   "position": [
-                    -17.5,
+                    -37,
                     0,
                     -21
                   ],
@@ -5910,7 +9702,7 @@
                 "type": "Transform",
                 "properties": {
                   "position": [
-                    -14.5,
+                    -34,
                     0,
                     -21
                   ],
@@ -5935,7 +9727,7 @@
                 "type": "Transform",
                 "properties": {
                   "position": [
-                    -11.5,
+                    -31,
                     0,
                     -21
                   ],
@@ -5960,7 +9752,7 @@
                 "type": "Transform",
                 "properties": {
                   "position": [
-                    -8.5,
+                    -28,
                     0,
                     -21
                   ],
@@ -5985,7 +9777,7 @@
                 "type": "Transform",
                 "properties": {
                   "position": [
-                    9,
+                    28,
                     0,
                     21
                   ]
@@ -6007,7 +9799,7 @@
                 "type": "Transform",
                 "properties": {
                   "position": [
-                    12,
+                    31,
                     0,
                     21
                   ]
@@ -6029,7 +9821,7 @@
                 "type": "Transform",
                 "properties": {
                   "position": [
-                    15,
+                    34,
                     0,
                     21
                   ]
@@ -6051,7 +9843,7 @@
                 "type": "Transform",
                 "properties": {
                   "position": [
-                    18,
+                    37,
                     0,
                     21
                   ]
@@ -6079,7 +9871,7 @@
                 "type": "Transform",
                 "properties": {
                   "position": [
-                    -13.5,
+                    -32.5,
                     0.02,
                     -21
                   ],
@@ -6118,9 +9910,9 @@
                 "type": "Transform",
                 "properties": {
                   "position": [
-                    0,
+                    -32.5,
                     0.04,
-                    -22
+                    -18.2
                   ],
                   "rotation": [
                     -1.5707963267948966,
@@ -6148,7 +9940,7 @@
                 "type": "Transform",
                 "properties": {
                   "position": [
-                    13.5,
+                    32.5,
                     0.02,
                     21
                   ],
@@ -6187,9 +9979,9 @@
                 "type": "Transform",
                 "properties": {
                   "position": [
-                    0,
+                    32.5,
                     0.04,
-                    22
+                    18.2
                   ],
                   "rotation": [
                     -1.5707963267948966,

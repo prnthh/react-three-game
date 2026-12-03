@@ -2,21 +2,25 @@
 
 Open `/demo/fps`. A playable, original 4v4 team-deathmatch blockout: you and three Remilio bots against four Milady bots. First to 40 kills or the highest score after five minutes wins. After the death replay, press F to respawn. Firing cancels spawn protection.
 
-WASD moves, mouse looks, left button fires, right button aims, Shift sprints, Space jumps, hold C crouches, G throws a grenade, R reloads, and Escape pauses. Requires WebGPU. Touch controls use the left 40% of the screen for a floating movement joystick and the right side for drag look, with bottom-right action buttons. Pushing the joystick near its edge engages sprint, with a small release threshold to prevent flicker. The pause icon sits at the top center. Fire, aim and crouch are held; jump, reload and grenade are single presses. Release/cancel or pause clears held controls. Desktop uses mouse capture when available and automatically falls back to drag look when capture is unavailable.
+WASD moves, mouse looks, left button fires, right button aims, Shift sprints forward, Space jumps, hold C crouches, G throws a grenade, R reloads, and Escape pauses. Requires WebGPU. Touch controls use the left 40% of the screen for a floating movement joystick and the right side for drag look, with bottom-right action buttons. Pushing the joystick near its edge engages sprint, with a small release threshold to prevent flicker. The pause icon sits at the top center. Fire, aim and crouch are held; jump, reload and grenade are single presses. Release/cancel or pause clears held controls. Pressing aim cancels sprint, and pressing sprint cancels aim. The canceled action requires a fresh press or, on touch, a fresh push into the sprint zone. Desktop uses mouse capture when available and automatically falls back to drag look when capture is unavailable.
 
-The workshop and communications building each have two rooms, end entrances and courtyard exits. Containers break the center lane's sightlines; perimeter alleys connect the spawns. Bots use grid paths with wall checks on the connections, choose building flanks, check line of sight, reload, and respawn. Teammates block shots and are protected from friendly damage.
+The 86 × 50 m rooftop connects a western chiller terrace to an eastern water-tower court. Ramps at both ends lead onto the service deck. The workshop and communications building each have two rooms, end entrances and courtyard exits. Containers break the center lane's sightlines; perimeter alleys connect the spawns. Bots sweep their view while patrolling flank waypoints. They sprint on long clear legs and walk on approach or while investigating a sighting. They engage visible opponents inside a 110-degree view cone and search the last observed position for about three seconds after losing sight. Teammates block shots and are protected from friendly damage.
 
 ## Boundaries
 
 ```text
 fakeserver/
   authority.ts       # Player slots, command validation, ticks and snapshots
-  match.ts           # Shared gameplay rules and authoritative state
-  bot/controller.ts  # AI intent, targeting, steering and pathfinding
+  match.ts           # Spawn, respawn, health recovery and tick order
+  combat.ts          # Hitscan, grenades, damage and kill scoring
+  bot/controller.ts  # Perception, search, targeting and movement intent
+  bot/navigation.ts  # Grid paths and waypoint clearance
 shared/
   map.ts             # Pure scene-to-collider/spawn compilation
   world.ts           # Shared immutable query world for the local game
-  protocol.ts        # Shared rules/config, packets and snapshot contract
+  tuning.ts          # Match, health, movement, weapons, bot and replay settings
+  movement.ts        # Movement and stance rules for authority and prediction
+  protocol.ts        # Commands, snapshots and shared pose calculations
 scene.ts             # Authored map/gameplay document composition
 components/          # Prefab views, effects, controls and host systems
 session.ts           # Client sessions, local loopback and replay
@@ -33,7 +37,7 @@ parent transforms, including nonuniform scale, reflection and shear. Use acyclic
 authored documents for editing; the match owns physics. Export map edits and start a new
 match to apply them.
 
-`shared/protocol.ts` owns command/snapshot types and rule constants.
+`shared/protocol.ts` owns command and snapshot types.
 `MatchAuthority` validates sequenced input for assigned actor IDs, consumes action
 edges once, expires stale held input, and publishes owned snapshots. Snapshots
 omit AI navigation and random state. The loopback connection provides command exchange and copied snapshots within
@@ -71,11 +75,11 @@ map for the authority to load as collision data.
 
 ## Animation and grenade presentation
 
-Locomotion phase and foot-contact counters advance at authority ticks and are copied into each actor snapshot, including the unseen first-person body. Both footstep events and visible poses read that saved timing. Contact markers are sampled from the shipped walk/run foot plants; retargeted Milady preserves their phase. Normal movement uses walk (4.6 m/s reference), sprint uses run (7 m/s), with threshold hysteresis and preserved phase between gaits. Playback scales with actual movement speed each authority tick, with independent mixers and crossfades between idle, walk and run. `animation.ts` adapts world-space bone rotations between the different bind poses while preserving target limb lengths. Clips are cached per model; horizontal root motion is removed so the simulation retains control of movement. Pausing freezes animation playback.
+Locomotion phase and foot-contact counters advance at authority ticks and are copied into each actor snapshot, including the unseen first-person body. Both footstep events and visible poses read that saved timing. Contact markers are sampled from the shipped walk/run foot plants; retargeted Milady preserves their phase. At the rendered 1.8 m character height, the planted feet travel backward at about 1.6 m/s walking and 5.2 m/s running. Full ADS uses walk speed (1.6 m/s), normal movement uses run speed (5.2 m/s), and forward sprint uses the run clip at about 1.35× playback speed (7 m/s). Changes in speed preserve the footstep phase between walk and run. Playback scales with actual movement speed each authority tick, with independent mixers and crossfades between idle, walk and run. `animation.ts` adapts world-space bone rotations between the different bind poses while preserving target limb lengths. Clips are cached per model; horizontal root motion is removed so the simulation retains control of movement. Pausing freezes animation playback.
 
-External action animations live in `/models/fps/animations/`: `crouch.fbx`, `crouch-aim.fbx`, `throw.fbx`, and `death.fbx` supply full-body actions. They load through FBXLoader and stay separate from both GLBs. Native Remilio tracks bind directly; Milady retargeting preserves authored vertical displacement to align crouching and dying with the ground. Death plays once over 2.7 seconds, then holds until respawn. Moving crouch retains the crouch idle pose.
+External action animations live in `/models/fps/animations/`: `crouch.fbx`, `crouch-aim.fbx`, `throw.fbx`, and `death.fbx` supply full-body actions. They load through FBXLoader and stay separate from both GLBs. Native Remilio tracks bind directly; Milady retargeting preserves authored vertical displacement to align crouching and dying with the ground. Death plays once over two seconds, then holds until respawn. Moving crouch retains the crouch idle pose.
 
-Crouch/aim state and throw timers replicate in snapshots. Crouching reduces speed to 1.8 m/s and lowers camera, muzzle and hit volumes by 0.55 m. Each life supplies two grenades. G starts the 2.2-second throw; the release marker is 0.8 seconds, sampled from the hand's forward swing. Rules own projectile velocity, gravity, swept box collisions, bounce, a 2.5-second fuse, and distance-scaled blast damage within 6 m. Walls block blast damage and teammates are protected; self-damage is possible. Death cancels an unreleased throw. Bots use the same command and occasionally throw toward visible enemies when teammates are clear. Grenade/explosion views use a fixed mesh pool; sounds use the existing positional occlusion/reverb path. The first-person grenade uses a simple windup presentation.
+Crouch/aim state and throw timers replicate in snapshots. Crouching reduces speed to 40% of walking pace and lowers camera, muzzle and hit volumes by 0.55 m. Each life supplies two grenades. G starts the 2.2-second throw; the release marker is 0.8 seconds, sampled from the hand's forward swing. Rules own projectile velocity, gravity, swept box collisions, bounce, a 2.5-second fuse, and distance-scaled blast damage within 6 m. Walls block blast damage and teammates are protected; self-damage is possible. Death cancels an unreleased throw. Bots use the same command and occasionally throw toward visible enemies when teammates are clear. Grenade/explosion views use a fixed mesh pool; sounds use the existing positional occlusion/reverb path. The first-person grenade uses a simple windup presentation.
 
 ## Profiling
 
@@ -137,7 +141,7 @@ const playback = new ReplaySession(JSON.parse(JSON.stringify(recording)));
 
 ## Killcam
 
-The demo uses `KillcamSession`, a small presentation wrapper around `LocalSession`. Each death replay shows up to five seconds from the full match history, ending on the lethal tick. Damage records `lastKiller` for bullets and grenades, supplying the replay viewpoint. On death, the client plays the killer’s first-person recording and holds the lethal frame. Self-kills use the player’s own view. The authority continues to advance bots and match time while the human waits for F. A new life clears held actions and restores the authored spawn facing.
+The demo uses `KillcamSession`, a small presentation wrapper around `LocalSession`. The live view stays with the fallen player for two seconds. The replay then shows up to five seconds before the lethal hit plus those two seconds afterward. Damage records `lastKiller` for bullets and grenades, supplying the replay viewpoint. On death, the client plays the killer’s first-person recording and holds the final post-death frame. Self-kills use the player’s own view. The authority continues to advance bots and match time while the human waits for F. A new life clears held actions and restores the authored spawn facing.
 
 The viewed actor's body is hidden and their weapon, aim, ADS, recoil, HUD and positional audio become the first-person presentation. Actor 0 has a world model so the killer can see the victim. View epochs reset sound/event cursors, particle pools, surface marks and reverb tails across timeline switches. Headless tests verify attribution, the lethal frame, ongoing live simulation, input isolation, pause, safe return and respawn.
 
@@ -151,16 +155,9 @@ The match authority compiles these markers when loading the map and uses the tea
 
 ## Gameplay rules
 
-[shared/protocol.ts](shared/protocol.ts) owns movement, stance, weapon and health
-constants; [match.ts](fakeserver/match.ts) applies them for every actor. Crouch and
-aim reverse from current progress, overhead clearance gates standing, and
-conflicting sprint/fire/reload/throw intents resolve in authority rules. Health
-recovery runs after accepted damage; replay consumes saved HP. Tune gameplay
-in those rule sources.
+Edit the gameplay defaults in [shared/tuning.ts](shared/tuning.ts). For example, changing `RIFLE.magazineSize` updates spawning ammo, reloads, prediction and the HUD. Change `BOT.viewDegrees` for the full view cone or `BOT.sprintDistance` for the remaining route distance at which bots slow to a walk. Set `MOVEMENT.walkSpeed`, `runSpeed`, and `sprintSpeed` to tune movement. The `GAITS` speeds and foot-contact phases describe the shipped clips and determine playback cadence.
 
-[BotController](fakeserver/bot/controller.ts) owns navigation, retained targets and
-reaction policy and supplies intent only. It shares actor rules with human input; those rules resolve stance and combat outcomes. Controller-parity tests
-feed equivalent intent through both paths and compare resulting ticks.
+For new behavior, put stance and movement rules in `shared/movement.ts`, weapon hits and damage in `fakeserver/combat.ts`, and bot decisions in `fakeserver/bot/controller.ts`. The controller produces the same commands as human input. Its route finder in `bot/navigation.ts` checks the map for clearance. `fakeserver/match.ts` determines when each rule runs within a tick.
 
 Snapshots and recording callbacks receive owned copies, including nested gait
 state and shot endpoints. Serialization copies the declared public fields explicitly. Compiled world data

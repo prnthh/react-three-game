@@ -1,8 +1,9 @@
 "use client";
+import { RIFLE } from "./shared/tuning";
 import { blocks } from "./shared/world";
 import { memo, Suspense, useEffect, useRef, useState, useCallback, useMemo } from "react";
 import { Group } from "three";
-import { idleCommand, LIMIT, HEALTH_RULES } from "./shared/protocol";
+import { idleCommand, pressAimOrSprint, LIMIT, HEALTH_RULES } from "./shared/protocol";
 import { FrameSampler, type FrameSample } from "../../components/FrameSampler";
 import { FrameGraph, windowMs } from "../../components/FrameGraph";
 import { BenchmarkSession, readInputTape, type RunStats } from "./benchmark";
@@ -106,7 +107,6 @@ export default function FPSPage() {
       const k = keys.current;
       input.current.forward = Number(k.has("KeyW")) - Number(k.has("KeyS"));
       input.current.right = Number(k.has("KeyD")) - Number(k.has("KeyA"));
-      input.current.sprint = k.has("ShiftLeft");
       input.current.crouch = k.has("KeyC");
     };
     const key = (e: KeyboardEvent) => {
@@ -125,10 +125,14 @@ export default function FPSPage() {
         e.preventDefault();
       if (e.type === "keydown") {
         keys.current.add(e.code);
+        if (e.code === "ShiftLeft" && !e.repeat) pressAimOrSprint(input.current, "sprint");
         if (e.code === "Space" && !e.repeat) input.current.jump = true;
         if (e.code === "KeyR" && !e.repeat) input.current.reload = true;
         if (e.code === "KeyG" && !e.repeat) input.current.grenade = true;
-      } else keys.current.delete(e.code);
+      } else {
+        keys.current.delete(e.code);
+        if (e.code === "ShiftLeft") input.current.sprint = false;
+      }
       sync();
     };
     const mouse = (e: MouseEvent) => {
@@ -147,7 +151,10 @@ export default function FPSPage() {
       if (!active.current || touchMode.current) return;
       if (e.type === "mousedown") audio.enable();
       if (e.button === 0) input.current.fire = e.type === "mousedown";
-      if (e.button === 2) input.current.aim = e.type === "mousedown";
+      if (e.button === 2) {
+        if (e.type === "mousedown") pressAimOrSprint(input.current, "aim");
+        else input.current.aim = false;
+      }
     };
     const lock = () => {
       if (!dragLook.current) setPlaying(!!document.pointerLockElement);
@@ -193,7 +200,7 @@ export default function FPSPage() {
     setStarted(true);
   };
   useEffect(() => {
-    if (liveMatch.winner !== null && !runtime.killcam) { document.exitPointerLock(); setPlaying(false); }
+    if (liveMatch.winner !== null && !runtime.killcam && !live.showingDeath) { document.exitPointerLock(); setPlaying(false); }
   }, [match, frame]);
   useEffect(() => {
     if (bench?.finished) { setResult(bench.stats()); setBench(null); setPlaying(false); }
@@ -274,7 +281,7 @@ export default function FPSPage() {
           </div>
         </div>
         <div className="fps-map">
-          <svg viewBox="-22 -26 44 52" aria-label="Team radar">
+          <svg viewBox="-44 -26 88 52" aria-label="Team radar">
             {blocks
               .filter((b) => b.showOnRadar)
               .map((b, i) => (
@@ -322,7 +329,7 @@ export default function FPSPage() {
             <small>RY–01 CARBINE · {a.grenades} GRENADES</small>
             <strong>
               {a.throwing > 0 ? "THROWING" : a.reload > 0 ? "RELOADING" : a.ammo}
-              <span> / 30</span>
+              <span> / {RIFLE.magazineSize}</span>
             </strong>
             <small>
               {touchControls ? (a.ammo === 0 ? "TAP RELOAD" : "HOLD AIM TO SCOPE") : (a.ammo === 0 ? "PRESS R TO RELOAD" : "R RELOAD · RMB AIM")}

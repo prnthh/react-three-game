@@ -9,7 +9,7 @@ import {
   VectorKeyframeTrack,
   LoopOnce,
 } from "three";
-import { THROW_DURATION, HEALTH_RULES, STANCE_TIMING, GAITS, advanceGait } from "./shared/protocol";
+import { THROW_DURATION, deathProgress, STANCE_TIMING, GAITS, advanceGait } from "./shared/protocol";
 import { clone } from "three/examples/jsm/utils/SkeletonUtils.js";
 
 const boneKey = (name: string) =>
@@ -190,7 +190,7 @@ export class LocomotionPlayer {
     // Mixer time still advances fades; the shared clock alone advances the pose.
     action.setEffectiveTimeScale(0);
     const duration = action.getClip().duration;
-    if (state === "death") action.time = Math.min(duration - 1e-5, (HEALTH_RULES.respawnDelay - pose!.respawn) / 2.7 * duration);
+    if (state === "death") action.time = Math.min(duration - 1e-5, deathProgress(pose!.respawn) * duration);
     else if (state === "throw") action.time = Math.min(duration - 1e-5, THROW_DURATION - pose!.throwing);
     else if (state === "crouch" || state === "crouch-aim") action.time = (presentationTime ?? action.time + Math.min(dt, 0.1)) % duration;
     else action.time = clock.phase * duration;

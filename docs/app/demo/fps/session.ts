@@ -1,5 +1,6 @@
 /** Client sessions and the single-player loopback host. Replays never invoke authority. */
 import { connectLocalMatch, type TickProfile } from "./fakeserver/authority";
+import { DEATH_DURATION, KILLCAM_LOOKBACK } from "./shared/tuning";
 import { idleCommand, STEP, copySnapshot, emptySnapshot, type Command, type MatchSnapshot } from "./shared/protocol";
 
 import { PredictedSession, type ClientSession } from "./prediction";
@@ -12,8 +13,9 @@ export class LocalSession extends PredictedSession {
 }
 
 /** Version the authored world as well as the snapshot schema. No AI or RNG replay required. */
-export type MatchRecording = { version: 1; world: "relay-yard-v1"; step: number; frames: MatchSnapshot[] };
-export const createRecording = (): MatchRecording => ({ version: 1, world: "relay-yard-v1", step: STEP, frames: [] });
+export const RECORDING_WORLD = "relay-yard-v2";
+export type MatchRecording = { version: 1; world: typeof RECORDING_WORLD; step: number; frames: MatchSnapshot[] };
+export const createRecording = (): MatchRecording => ({ version: 1, world: RECORDING_WORLD, step: STEP, frames: [] });
 
 /** Plays saved authoritative results through the existing scene-facing interface.
  * A streaming/file sink can replace the in-memory recording without touching rules.
@@ -28,7 +30,7 @@ export class ReplaySession implements ClientSession {
   private accumulator = 0;
   private readonly frames: MatchSnapshot[];
   constructor(recording: MatchRecording) {
-    if (recording.version !== 1 || recording.world !== "relay-yard-v1" || recording.step !== STEP || !recording.frames.length)
+    if (recording.version !== 1 || recording.world !== RECORDING_WORLD || recording.step !== STEP || !recording.frames.length)
       throw new Error("Unsupported or empty match recording");
     recording.frames.forEach((frame, i) => {
       if (frame.version !== 4 || !Number.isSafeInteger(frame.tick) || (i > 0 && frame.tick !== recording.frames[i - 1].tick + 1))
@@ -59,7 +61,8 @@ export type SessionRecording = MatchRecording & {
   seed: number; playerId: number; viewActorId: number; commands: Command[];
 };
 
-const killcamTicks = Math.round(5 / STEP);
+const killcamTicks = Math.round(KILLCAM_LOOKBACK / STEP);
+const aftermathTicks = Math.round(DEATH_DURATION / STEP);
 
 /** Local client presentation switches timelines; the live authority never rewinds. */
 export class KillcamSession implements ClientSession {
@@ -74,6 +77,9 @@ export class KillcamSession implements ClientSession {
   requestRespawn() {
     if (this.awaitingRespawn && this.liveState.winner === null) this.respawnRequested = true;
   }
+  private deathFrame: number | null = null;
+  private finalHoldTime = 0;
+  private readonly finalHold: MatchSnapshot[] = [];
   private deaths = 0;
   private killer = 0;
   private readonly neutral = idleCommand();
@@ -93,11 +99,13 @@ export class KillcamSession implements ClientSession {
   get liveState() { return this.#live.state; }
   get killcam() { return this.replay !== null; }
   get viewActorId() { return this.replay ? this.killer : this.playerId; }
-  get predictLook() { return !this.replay; }
+  get showingDeath() { return this.deathFrame !== null; }
+  get predictLook() { return !this.replay && !this.showingDeath; }
   advance(dt: number, input: Command, playing: boolean, maxFrameDelta = 0.1) {
     if (!Number.isFinite(dt) || dt < 0) return;
     const liveActor = this.#live.state.actors.find(actor => actor.id === this.playerId)!;
     const wasDead = liveActor.hp <= 0;
+    const matchWasOver = this.liveState.winner !== null;
     this.neutral.yaw = liveActor.yaw; this.neutral.pitch = liveActor.pitch;
     this.neutral.respawn = this.respawnRequested;
     this.#live.advance(dt, this.replay || liveActor.hp <= 0 ? this.neutral : input, playing, Math.min(0.1, maxFrameDelta));
@@ -113,16 +121,41 @@ export class KillcamSession implements ClientSession {
       // A render frame may contain several authority ticks after the lethal tick.
       let end = this.frames.length - 1;
       while (end > 0 && this.frames[end - 1].actors[this.playerId].deaths === player.deaths) end--;
-      const frames = this.frames.slice(Math.max(0, end - killcamTicks), end + 1);
+      this.deathFrame = end;
       this.killer = player.lastKiller >= 0 ? player.lastKiller : this.playerId;
-      this.replay = new ReplaySession({ ...createRecording(), frames });
-      this.viewEpoch++;
+    }
+    if (this.deathFrame !== null) {
+      const last = this.deathFrame + aftermathTicks;
+      // A match-ending kill freezes authority. Finish only the presentation of the fall,
+      // keeping the full recording and its command stream at the real final tick.
+      if (matchWasOver && playing) {
+        this.finalHoldTime += Math.min(dt, 0.1);
+        while (this.finalHoldTime >= STEP && this.frames.length + this.finalHold.length <= last) {
+          const prev = this.finalHold.at(-1) ?? this.frames[this.frames.length - 1];
+          const frame = copySnapshot(prev, emptySnapshot(), prev.acknowledged);
+          frame.tick++;
+          for (const actor of frame.actors) if (actor.hp <= 0) actor.respawn = Math.max(0, actor.respawn - STEP);
+          frame.shots.length = frame.explosions.length = 0;
+          this.finalHold.push(frame);
+          this.finalHoldTime -= STEP;
+        }
+      }
+      if (this.frames.length + this.finalHold.length > last) {
+        const frames = this.frames.slice(Math.max(0, this.deathFrame - killcamTicks), last + 1).concat(this.finalHold);
+        this.replay = new ReplaySession({ ...createRecording(), frames });
+        this.deathFrame = null;
+        this.finalHold.length = 0;
+        this.finalHoldTime = 0;
+        this.viewEpoch++;
+      }
     } else {
       this.replay?.advance(dt, this.neutral, playing);
     }
     const view = this.replay ?? this.#live;
-    copySnapshot(view.state, this.state, view.state.acknowledged);
-    copySnapshot(view.previous, this.previous, view.previous.acknowledged);
+    const current = this.finalHold.at(-1) ?? view.state;
+    const previous = this.finalHold.at(-2) ?? (this.finalHold.length ? view.state : view.previous);
+    copySnapshot(current, this.state, current.acknowledged);
+    copySnapshot(previous, this.previous, previous.acknowledged);
     this.alpha = view.alpha;
   }
 }

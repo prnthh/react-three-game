@@ -180,7 +180,7 @@
                     "properties": {
                       "position": [
                         -2,
-                        1.42,
+                        1.92,
                         3.02
                       ]
                     }
@@ -191,7 +191,7 @@
                       "geometryType": "plane",
                       "args": [
                         1.5,
-                        2.56
+                        1.55
                       ]
                     }
                   },
@@ -199,9 +199,14 @@
                     "type": "InteriorMap",
                     "properties": {
                       "roomSize": [
-                        3.45,
-                        2.56,
-                        4.45
+                        7,
+                        3.5,
+                        5.5
+                      ],
+                      "roomOffset": [
+                        -2,
+                        0.17,
+                        0
                       ]
                     }
                   }
@@ -315,7 +320,7 @@
                     "properties": {
                       "position": [
                         2,
-                        1.42,
+                        1.92,
                         3.02
                       ]
                     }
@@ -326,7 +331,7 @@
                       "geometryType": "plane",
                       "args": [
                         1.5,
-                        2.56
+                        1.55
                       ]
                     }
                   },
@@ -334,9 +339,14 @@
                     "type": "InteriorMap",
                     "properties": {
                       "roomSize": [
-                        3.45,
-                        2.56,
-                        4.45
+                        7,
+                        3.5,
+                        5.5
+                      ],
+                      "roomOffset": [
+                        2,
+                        0.17,
+                        0
                       ]
                     }
                   }
@@ -703,72 +713,6 @@
                     "properties": {
                       "color": "#868478",
                       "roughness": 0.93
-                    }
-                  }
-                }
-              },
-              {
-                "id": "orchard-cottage-apron0",
-                "name": "Wall panel below sill",
-                "components": {
-                  "transform": {
-                    "type": "Transform",
-                    "properties": {
-                      "position": [
-                        -2,
-                        0.615,
-                        3.055
-                      ]
-                    }
-                  },
-                  "geometry": {
-                    "type": "Geometry",
-                    "properties": {
-                      "args": [
-                        1.72,
-                        0.95,
-                        0.09
-                      ]
-                    }
-                  },
-                  "material": {
-                    "type": "Material",
-                    "properties": {
-                      "color": "#ac987d",
-                      "roughness": 0.95
-                    }
-                  }
-                }
-              },
-              {
-                "id": "orchard-cottage-apron1",
-                "name": "Wall panel below sill",
-                "components": {
-                  "transform": {
-                    "type": "Transform",
-                    "properties": {
-                      "position": [
-                        2,
-                        0.615,
-                        3.055
-                      ]
-                    }
-                  },
-                  "geometry": {
-                    "type": "Geometry",
-                    "properties": {
-                      "args": [
-                        1.72,
-                        0.95,
-                        0.09
-                      ]
-                    }
-                  },
-                  "material": {
-                    "type": "Material",
-                    "properties": {
-                      "color": "#ac987d",
-                      "roughness": 0.95
                     }
                   }
                 }
@@ -7044,9 +6988,14 @@
                     "type": "InteriorMap",
                     "properties": {
                       "roomSize": [
-                        1.5,
-                        1.55,
-                        2.8
+                        7,
+                        3.5,
+                        5.5
+                      ],
+                      "roomOffset": [
+                        -2,
+                        0.17,
+                        0
                       ]
                     }
                   }
@@ -7179,9 +7128,14 @@
                     "type": "InteriorMap",
                     "properties": {
                       "roomSize": [
-                        1.5,
-                        1.55,
-                        2.8
+                        7,
+                        3.5,
+                        5.5
+                      ],
+                      "roomOffset": [
+                        2,
+                        0.17,
+                        0
                       ]
                     }
                   }

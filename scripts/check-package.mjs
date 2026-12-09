@@ -26,12 +26,22 @@ try {
     assert.equal(run(process.execPath, ['--input-type=module', '-e', `
         import { evaluateSceneCommands } from 'react-three-game/core';
         import { convert, registerBuiltInComponents } from 'react-three-game/node';
+        import { b3, ColliderWorld, compilePrefabColliders } from 'react-three-game/physics';
         if (typeof evaluateSceneCommands !== 'function' || typeof convert !== 'function') throw new Error('Missing public API');
         registerBuiltInComponents();
         const { prefab } = evaluateSceneCommands({ root: { id: 'root' } }, { commands: [{
             op: 'add', parentId: 'root', node: { id: 'box', components: { geometry: { type: 'Geometry', properties: {} } } }
         }] });
         if (prefab.root.children[0].id !== 'box') throw new Error('Built-in contracts unavailable');
+        const world = new ColliderWorld(compilePrefabColliders({ root: { id: 'root', components: {
+            floor: { type: 'BoxCollider', properties: { size: [4, 1, 4] } }
+        } } }));
+        try {
+            const distance = world.ray([0, 2, 0], [0, -1, 0]);
+            if (typeof b3.b3GetVersion !== 'function' || Math.abs(distance - 1.5) > 1e-4) throw new Error('Packed Box3D collision unavailable');
+        } finally {
+            world.dispose();
+        }
         console.log('ok');
     `]).trim(), 'ok');
     writeFileSync(join(directory, 'consumer.mts'), `

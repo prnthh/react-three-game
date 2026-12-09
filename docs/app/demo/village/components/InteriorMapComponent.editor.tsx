@@ -19,6 +19,18 @@ function InteriorMapEditor({ properties, update }: ComponentEditorProps<Interior
             onChange={update}
             fallback={[1, 1, 2.5]}
         />
+        <Vector3Field
+            name="roomOffset"
+            label="Window Offset in Room"
+            values={properties}
+            onChange={update}
+        />
+        <Vector3Field
+            name="roomRotation"
+            label="Window Rotation in Room (°)"
+            values={properties}
+            onChange={update}
+        />
         <ColorField
             name="color"
             label="Tint"

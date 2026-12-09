@@ -107,7 +107,7 @@ input copying; synchronous adapters pass data through directly. Authored prefab 
 | `/headless` | R3F scene construction in Node.js |
 | `/viewer` and package root | R3F views and rendering resources |
 | `/editor` | Visual editor, history and Scene API |
-| `/plugins/crashcat` | Optional physics adapter |
+| `/physics` | Box3D bindings, capsule movement, and prefab collider compilation |
 | `docs/app` | Host applications and game-specific examples |
 
 [SceneRuntime](../src/runtime/SceneRuntime.tsx) groups rendering providers.
@@ -126,7 +126,7 @@ Runtime modules are grouped by responsibility:
 and history. React store bindings live in `runtime/prefabs/PrefabStoreContext.ts`.
 `editor/` owns authoring UI, inspector registration, agent commands, and file tools.
 Dependencies flow from editor to runtime to core. Import authoring tools through
-`/editor` and optional physics through `/plugins/crashcat`.
+`/editor` and physics through `/physics`.
 
 For resource changes, check startup, activation and unloading in a WebGPU browser.
 Run `npm test`, `npm run build` and `npm --prefix docs run build`.

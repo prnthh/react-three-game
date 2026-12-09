@@ -26,16 +26,6 @@
 			"import": "./dist/editor/index.js",
 			"default": "./dist/editor/index.js"
 		},
-		"./plugins": {
-			"types": "./dist/plugins/index.d.ts",
-			"import": "./dist/plugins/index.js",
-			"default": "./dist/plugins/index.js"
-		},
-		"./plugins/*": {
-			"types": "./dist/plugins/*/index.d.ts",
-			"import": "./dist/plugins/*/index.js",
-			"default": "./dist/plugins/*/index.js"
-		},
 		"./package.json": "./package.json",
 		"./browser": {
 			"types": "./dist/browser/index.d.ts",
@@ -91,13 +81,7 @@
 		"react": ">=19.0.0",
 		"react-dom": ">=19.0.0",
 		"three": ">=0.182.0",
-		"three-text": ">=0.4.4",
-		"crashcat": ">=0.0.4"
-	},
-	"peerDependenciesMeta": {
-		"crashcat": {
-			"optional": true
-		}
+		"three-text": ">=0.4.4"
 	},
 	"devDependencies": {
 		"@react-three/drei": ">=10.7.7",
@@ -106,7 +90,6 @@
 		"@types/react-dom": ">=19.2.3",
 		"@types/three": ">=0.184.1",
 		"concurrently": ">=10.0.3",
-		"crashcat": ">=0.0.4",
 		"react": ">=19.3.0",
 		"react-dom": ">=19.3.0",
 		"three": "0.187.0",

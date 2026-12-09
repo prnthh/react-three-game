@@ -5,8 +5,7 @@ import ts from 'typescript';
 export async function resolve(specifier, context, nextResolve) {
     // Docs components import the workspace package; test its source without a build.
     const entry = { 'react-three-game': 'index', 'react-three-game/core': 'core/index', 'react-three-game/physics': 'physics/index',
-        'react-three-game/viewer': 'viewer/index', 'react-three-game/editor': 'editor/index', 'react-three-game/headless': 'headless/index', 'react-three-game/browser': 'browser/index', 'react-three-game/node': 'node/index',
-        'react-three-game/plugins/crashcat': 'plugins/crashcat/index' }[specifier];
+        'react-three-game/viewer': 'viewer/index', 'react-three-game/editor': 'editor/index', 'react-three-game/headless': 'headless/index', 'react-three-game/browser': 'browser/index', 'react-three-game/node': 'node/index' }[specifier];
     if (entry) {
         const base = new URL(`../../src/${entry}`, import.meta.url);
         const suffix = ['.ts', '.tsx'].find(suffix => existsSync(fileURLToPath(base) + suffix));

@@ -149,11 +149,10 @@ Follow [gameObject](../src/runtime/scene/gameObject.ts) for stable node handles,
 and [GameEvents](../src/runtime/scene/GameEvents.ts) for synchronous notifications.
 `useGameEvent(name, handler)` keeps its subscription while the event name is
 unchanged and calls the latest committed handler.
-The optional [Crashcat adapter](../src/plugins/crashcat/CrashcatRuntime.tsx)
-steps its own physics world from R3F frames. Dynamic props publish their final pose
-when they settle and resume on wake or contact. For a scripted teleport that keeps
-a body asleep, call `api.invalidateBodyPose(body)` after the Crashcat transform
-setter with `wake=false`. Ordinary wake-on-move setters and editor edits work automatically.
+
+The `react-three-game/physics` entry exposes the Box3D bindings, capsule mover,
+and prefab collider compiler. See the demo runtime for an example of stepping a
+Box3D world and syncing body poses to Three.js. [Box3D demo runtime](app/demo/components/box3d/Box3DRuntime.tsx) · [Rigid body component](app/demo/components/box3d/Box3DPhysicsComponent.tsx)
 
 ## Control model animation
 

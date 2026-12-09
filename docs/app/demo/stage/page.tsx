@@ -5,7 +5,8 @@ import Walkable from "./components/Walkable";
 
 import { useState } from "react";
 import { GameCanvas, GameEventsProvider, PrefabRoot, registerComponent } from "react-three-game/viewer";
-import { CrashcatPhysicsComponent, CrashcatRuntime } from "react-three-game/plugins/crashcat";
+import { Box3DPhysicsComponent } from "../components/box3d/Box3DPhysicsComponent";
+import { Box3DRuntime } from "../components/box3d/Box3DRuntime";
 import { BASE_PATH } from "../../basePath";
 import { games } from "./games";
 import GameDriver, { useGameDriver } from "./components/GameDriver";
@@ -16,7 +17,7 @@ import InteractionCollider from "./components/InteractionCollider";
 import ActivationCollider from "./components/ActivationColliderComponent";
 import StageCameraFollow from "./components/StageCameraFollow";
 
-registerComponent(CrashcatPhysicsComponent);
+registerComponent(Box3DPhysicsComponent);
 registerComponent(CharacterDriver);
 registerComponent(InteractionDriver);
 registerComponent(SceneRedirect);
@@ -28,9 +29,9 @@ registerComponent(StageCameraFollow);
 function GameScene() {
     const game = useGameDriver();
     if (!game?.scene) return null;
-    return <CrashcatRuntime key={game.sceneKey}>
+    return <Box3DRuntime key={game.sceneKey}>
         <PrefabRoot data={game.scene} basePath={BASE_PATH} />
-    </CrashcatRuntime>;
+    </Box3DRuntime>;
 }
 
 export default function StageDemo() {

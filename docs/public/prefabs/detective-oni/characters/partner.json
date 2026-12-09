@@ -99,8 +99,8 @@
               "bubbleHeight": 1.35
             }
           },
-          "crashcatPhysics": {
-            "type": "CrashcatPhysics",
+          "box3dPhysics": {
+            "type": "Box3DPhysics",
             "properties": {
               "type": "fixed",
               "colliders": "cylinder",

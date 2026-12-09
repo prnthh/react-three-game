@@ -35,8 +35,8 @@
               "filename": "models/environment/servers.glb"
             }
           },
-          "crashcatPhysics": {
-            "type": "CrashcatPhysics",
+          "box3dPhysics": {
+            "type": "Box3DPhysics",
             "properties": {
               "type": "dynamic",
               "colliders": "hull"
@@ -105,8 +105,8 @@
               "name": "prefabs/prefab:material"
             }
           },
-          "crashcatPhysics": {
-            "type": "CrashcatPhysics",
+          "box3dPhysics": {
+            "type": "Box3DPhysics",
             "properties": {
               "type": "fixed",
               "colliders": "trimesh"

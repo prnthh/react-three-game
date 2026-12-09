@@ -2,16 +2,16 @@
 
 import { PrefabEditor } from 'react-three-game/editor';
 import { registerComponent, type Prefab } from 'react-three-game/viewer';
-import { CrashcatRuntime, TerrainPhysicsRuntime, TerrainPhysicsComponent } from 'react-three-game/plugins/crashcat';
-import 'react-three-game/plugins/crashcat/editor';
-import { PlayerStatus, PlayerStatusContext } from './components/PlayerStatus';
-import { CharacterControllerComponent } from './components/CharacterControllerComponent';
+import { Box3DRuntime } from '../components/box3d/Box3DRuntime';
+import { Box3DTerrainRuntime, Box3DTerrainComponent } from '../components/box3d/Box3DTerrainComponent';
+import { PlayerStatus, PlayerStatusContext } from '../components/PlayerStatus';
+import { CharacterControllerComponent } from '../components/CharacterControllerComponent';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { TerrainProfile } from './components/TerrainProfile';
 import terrainConfig from './terrain-config.json';
 import { BASE_PATH } from '../../basePath';
 
-registerComponent(TerrainPhysicsComponent);
+registerComponent(Box3DTerrainComponent);
 registerComponent(CharacterControllerComponent);
 
 const GRID_SIZE = 10;
@@ -29,7 +29,7 @@ const prefab: Prefab = {
                 (column - (GRID_SIZE - 1) / 2) * TILE_SPACING, 0,
                 (row - (GRID_SIZE - 1) / 2) * TILE_SPACING,
             ] } },
-            physics: { type: 'TerrainPhysics', properties: {} },
+            physics: { type: 'Box3DTerrain', properties: {} },
             terrain: { type: 'Terrain', properties: {
                 width: TILE_SIZE, depth: TILE_SIZE, heightScale: 48, segments: terrainConfig.segments,
                 heightMap: `/textures/terrain-demo/tiles/height-${row}-${column}.png`, weightMap: `/textures/terrain-demo/tiles/weights-${row}-${column}.png`,
@@ -81,7 +81,7 @@ export default function TerrainPage() {
     return <main style={{ position: 'relative', width: '100%', height: '100dvh', background: '#1b2430' }}>
         <PlayerStatusContext.Provider value={setPlayerStatus}>
             <PrefabEditor prefab={scene} basePath={BASE_PATH} canvasProps={{ camera: { position: [340 * WORLD_SCALE, 320 * WORLD_SCALE, 390 * WORLD_SCALE], fov: 50, far: 2000 * WORLD_SCALE } }}>
-                <CrashcatRuntime><TerrainPhysicsRuntime activeLimit={2} /></CrashcatRuntime>
+                <Box3DRuntime><Box3DTerrainRuntime activeLimit={2} /></Box3DRuntime>
                 {profile && <TerrainProfile output={output} />}
                 <color attach="background" args={['#91adbd']} />
             </PrefabEditor>

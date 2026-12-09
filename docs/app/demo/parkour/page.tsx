@@ -9,14 +9,11 @@ import { BASE_PATH } from '../../basePath';
 import ParkourHUD from './components/ParkourHUD';
 import course from '../../../public/prefabs/parkour-course.json';
 import { CharacterComponent } from './components/CharacterComponent';
-import { CharacterPartComponent, CharacterVisualsComponent } from './components/CharacterVisuals';
 import { CollisionSurfaceComponent } from './components/CollisionSurfaceComponent';
 import { ConcreteSurfaceComponent } from './components/ConcreteSurfaceComponent';
 import WeatheredGeometryComponent from './components/WeatheredGeometryComponent';
 
 registerComponent(CharacterComponent);
-registerComponent(CharacterVisualsComponent);
-registerComponent(CharacterPartComponent);
 registerComponent(CollisionSurfaceComponent);
 registerComponent(ConcreteSurfaceComponent);
 registerComponent(WeatheredGeometryComponent);

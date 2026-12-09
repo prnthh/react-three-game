@@ -1,5 +1,5 @@
 import { useFrame } from "@react-three/fiber";
-import { rigidBody } from "crashcat";
+import { b3 } from "react-three-game/physics";
 import { useEffect, useRef, useState } from "react";
 import {
     PrefabEditorMode,
@@ -9,7 +9,7 @@ import {
     type Component,
     type ComponentViewProps,
 } from "react-three-game/viewer";
-import { useCrashcat } from "react-three-game/plugins/crashcat";
+import { useBox3D } from "../../components/box3d/Box3DRuntime";
 import { Vector3 } from "three";
 
 import { GRASS_WORLD_PLAYER_COMPONENT, type PlayerRuntime } from "./GrassWorldRuntime";
@@ -23,10 +23,11 @@ type BallInputProperties = {
 function BallInputView({ properties, children }: ComponentViewProps<BallInputProperties>) {
     const { id: runtimeNodeId } = useGameObject();
     const { mode } = useScene();
-    const crashcat = useCrashcat();
+    const world = useBox3D();
     const keys = useRef(new Set<string>());
     const jumpRequested = useRef(false);
     const move = useRef(new Vector3());
+    const position = useRef<[number, number, number]>([0, 0, 0]);
     const bodyVelocity = useRef<[number, number, number]>([0, 0, 0]);
     const isPlayMode = mode === PrefabEditorMode.Play;
 
@@ -60,12 +61,12 @@ function BallInputView({ properties, children }: ComponentViewProps<BallInputPro
     }, [isPlayMode]);
 
     useFrame((_, delta) => {
-        if (!isPlayMode || !crashcat) return;
-        const body = crashcat.getBody(runtimeNodeId);
+        if (!isPlayMode || !world?.active) return;
+        const body = world.getBody(runtimeNodeId);
         if (!body) return;
         const dt = Math.min(delta, 0.1);
         const pressed = keys.current;
-        const linearVelocity = body.motionProperties.linearVelocity;
+        const linearVelocity = b3.b3Body_GetLinearVelocity(bodyVelocity.current, body);
         let velocityX = linearVelocity[0];
         let velocityY = linearVelocity[1];
         let velocityZ = linearVelocity[2];
@@ -84,13 +85,17 @@ function BallInputView({ properties, children }: ComponentViewProps<BallInputPro
         const drag = Math.exp(-(properties.drag ?? 1.8) * dt);
         velocityX *= drag;
         velocityZ *= drag;
-        if (jumpRequested.current && body.contactCount > 0) velocityY = properties.jumpVelocity ?? 10.5;
+        if (jumpRequested.current) {
+            b3.b3Body_GetPosition(position.current, body);
+            const ground = world.ray(position.current, [0, -.62, 0], hit => hit.index1 !== body.index1);
+            if (ground && velocityY < 1) velocityY = properties.jumpVelocity;
+        }
         jumpRequested.current = false;
 
         bodyVelocity.current[0] = velocityX;
         bodyVelocity.current[1] = velocityY;
         bodyVelocity.current[2] = velocityZ;
-        rigidBody.setLinearVelocity(crashcat.world, body, bodyVelocity.current);
+        b3.b3Body_SetLinearVelocity(body, bodyVelocity.current);
     }, -2);
 
     return <>{children}</>;

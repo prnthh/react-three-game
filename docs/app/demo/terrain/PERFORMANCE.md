@@ -18,7 +18,7 @@ run. Record several runs on each revision and compare medians and variation.
 4. Paint across a tile seam, then undo the stroke. Compare responsiveness and
    verify that one undo restores every touched tile.
 5. Enter Play and walk across tile boundaries. Record active/prepared collider
-   counts and activation, submission and residency-update costs.
+   counts and tile update time.
 
 Frame intervals reflect display pacing. Use Chrome's Performance panel to inspect
 main-thread work and GPU profiling to measure GPU execution. Three's tracked
@@ -53,7 +53,6 @@ matching palettes. Each changed map uploads once per input sample. A completed
 stroke encodes its maps and commits one scene-history action; cancellation
 restores the touched previews.
 
-`TerrainPhysicsRuntime` prepares collider BVHs in a module worker with nearest-first
-priority. Prepared shapes stay cached for the scene lifetime. The workshop uses
-`activeLimit={2}` to keep bodies for the nearest two tiles active. Choose an active
-body budget that covers the actors requiring terrain collision in your scene.
+`Box3DTerrainRuntime` caches triangle buffers for prepared tiles and keeps native
+mesh bodies for the nearest two tiles. Choose an active body budget that covers
+the actors requiring terrain collision in your scene.

@@ -24,7 +24,7 @@ Components stay in the demo that owns them and may be imported by other demos.
 | [Viewer](app/viewer/page.tsx) | A Rotator scene shared with the component editor. |
 | [Asset Viewer](app/demo/assetviewer/page.tsx) | Browse the shared asset manifest, with loading and error states. |
 | [Custom Component](app/demo/customcomponent/page.tsx) | Minimal scene shared with Viewer; Rotator and Squish are registered for editing. |
-| [Village](app/demo/village/page.tsx) | Two villages on a terrain road with interior-mapped cottages, enterable buildings, and ragdolls. |
+| [Village](app/demo/village/page.tsx) | Two villages on a terrain road with enterable buildings. Box3D drives the player, terrain collision, pushable props, and jointed ragdolls. |
 | [Parkour](app/demo/parkour/page.tsx) | Concrete passage course with local lighting, player movement and procedural concrete. |
 | [Point n Click](app/demo/stage/page.tsx) | Inline interaction/dialogue/transition flow; shared component registration with its editor. |
 | [Relay Yard FPS](app/demo/fps/page.tsx) | Authored map and gameplay prefabs, authoritative simulation, snapshot-driven views and replay; includes a map editor. |

@@ -2,11 +2,13 @@
 
 import { PerspectiveCamera, PointerLockControls } from "@react-three/drei";
 import { useFrame } from "@react-three/fiber";
-import { capsule, filter, kcc, rigidBody, MotionType, type Filter, type RigidBody } from "crashcat";
+import type { b3BodyId } from "box3d.js/inline";
+import { b3, type Position } from "react-three-game/physics";
 import { forwardRef, useCallback, useEffect, useImperativeHandle, useMemo, useRef } from "react";
 import { useGameEvents, PrefabEditorMode, soundManager, usePrefab, useGameObject, useRegisterNodeComponent, useScene, useSceneComponents } from "react-three-game/viewer";
 import type { Component, ComponentViewProps } from "react-three-game/viewer";
-import { useCrashcat } from "react-three-game/plugins/crashcat";
+import { useBox3D } from "../../components/box3d/Box3DRuntime";
+import { PLAYER, type Box3DWorld } from "../../components/box3d/Box3DWorld";
 import { MathUtils, Quaternion, Raycaster, Vector3 } from "three";
 import type { Group, Intersection, Material, Object3D } from "three";
 import { withBasePath } from "../../../basePath";
@@ -25,7 +27,8 @@ const DEFAULT_TARGET_DISTANCE = 30;
 const DEFAULT_NPC_DAMAGE = 100;
 const CAMERA_SWAY_AMOUNT = 0.045;
 const CAMERA_SWAY_LERP = 10;
-const GRAVITY: [number, number, number] = [0, -9.81, 0];
+const GRAVITY = -9.81;
+const PLAYER_PUSH_FORCE = 100;
 const PLAYER_FIXED_STEP = 1 / 60;
 const MAX_PLAYER_CATCH_UP_DELTA = 1 / 10;
 const SUPPORT_RAY_EXTRA_DISTANCE = 0.2;
@@ -42,7 +45,6 @@ const floorRaycaster = new Raycaster();
 const floorRayOrigin = new Vector3();
 const floorRayDirection = new Vector3(0, -1, 0);
 const floorHits: Intersection<Object3D>[] = [];
-const playerBodyPosition: [number, number, number] = [0, 0, 0];
 
 
 const playerBodyQuaternion: [number, number, number, number] = [0, 0, 0, 1];
@@ -214,7 +216,7 @@ const FirstPersonPlayer = forwardRef<FirstPersonPlayerRef, FirstPersonPlayerProp
     const prefab = usePrefab();
     const playerObject = useGameObject(PLAYER_ID);
     const mode = scene.mode;
-    const runtime = useCrashcat();
+    const runtime = useBox3D();
     const playerGroupRef = useRef<Group>(null);
     const cameraSwayRef = useRef<Group>(null);
     const planarVelocityRef = useRef(new Vector3());
@@ -223,13 +225,10 @@ const FirstPersonPlayer = forwardRef<FirstPersonPlayerRef, FirstPersonPlayerProp
     const currentSimulationPositionRef = useRef(new Vector3());
     const groundedRef = useRef(false);
     const footstepTimerRef = useRef(0);
-    const characterRef = useRef<ReturnType<typeof kcc.create> | null>(null);
-    const updateSettingsRef = useRef(kcc.createDefaultUpdateSettings());
+    const characterRef = useRef<{ move: ReturnType<Box3DWorld["createMover"]>; position: Position; vy: number } | null>(null);
     const pressedKeysRef = useRef(new Set<string>());
     const jumpQueuedRef = useRef(false);
-    const characterFilterRef = useRef<Filter | null>(null);
-    const playerBodyRef = useRef<RigidBody | null>(null);
-    const characterBodyFilterRef = useRef((body: RigidBody) => body !== playerBodyRef.current && !body.sensor);
+    const playerBodyRef = useRef<b3BodyId | null>(null);
     const platformSupport = useMemo(createPlatformSupport, []);
     const nextFootstepAudioRef = useRef(0);
     const currentGroundMaterialNameRef = useRef(DEFAULT_FLOOR_MATERIAL_NAME);
@@ -240,7 +239,6 @@ const FirstPersonPlayer = forwardRef<FirstPersonPlayerRef, FirstPersonPlayerProp
 
     const resetPlayerState = useCallback(() => {
         characterRef.current = null;
-        characterFilterRef.current = null;
         planarVelocityRef.current.set(0, 0, 0);
         simulationAccumulatorRef.current = 0;
         previousSimulationPositionRef.current.set(0, 0, 0);
@@ -334,32 +332,19 @@ const FirstPersonPlayer = forwardRef<FirstPersonPlayerRef, FirstPersonPlayerProp
             return;
         }
 
-        const world = runtime?.world;
-        if (!world || playerBodyRef.current) {
-            return;
-        }
-
-        playerBodyRef.current = rigidBody.create(world, {
-            shape: capsule.create({
-                radius,
-                halfHeightOfCylinder,
-            }),
-            motionType: MotionType.KINEMATIC,
-            objectLayer: runtime.movingObjectLayer,
+        if (!runtime?.active) return;
+        const body = runtime.createCapsule(radius, halfHeightOfCylinder, {
+            type: b3.b3BodyType.b3_kinematicBody,
             position: spawnPosition,
-            quaternion: [0, 0, 0, 1],
-            collideKinematicVsNonDynamic: true,
+            nodeId: playerObject.id,
+            category: PLAYER,
             friction: 0,
-            userData: { nodeId: playerObject.id },
         });
-
+        playerBodyRef.current = body;
         return () => {
-            if (!playerBodyRef.current) {
-                return;
-            }
-
-            rigidBody.remove(world, playerBodyRef.current);
+            runtime.removeBody(body);
             playerBodyRef.current = null;
+            characterRef.current = null;
         };
     }, [halfHeightOfCylinder, mode, playerObject.id, radius, runtime, spawnPosition]);
 
@@ -382,35 +367,17 @@ const FirstPersonPlayer = forwardRef<FirstPersonPlayerRef, FirstPersonPlayerProp
 
         state.camera.updateMatrixWorld();
 
-        const world = runtime?.world;
-        const baseQueryFilter = runtime?.queryFilter;
         const playerGroup = playerGroupRef.current;
-        if (!world || !baseQueryFilter || !playerGroup) {
-            return;
-        }
+        if (!runtime?.active || !playerGroup || !playerBodyRef.current) return;
 
         if (!characterRef.current) {
             resetPlayerState();
-            characterRef.current = kcc.create({
-                shape: capsule.create({
-                    radius,
-                    halfHeightOfCylinder,
-                }),
-                maxSlopeAngle: Math.PI / 3,
-                characterPadding: 0.02,
-            }, spawnPosition, [0, 0, 0, 1]);
+            characterRef.current = { move: runtime.createMover(radius, PLAYER_PUSH_FORCE), position: [...spawnPosition], vy: 0 };
             previousSimulationPositionRef.current.set(...spawnPosition);
             currentSimulationPositionRef.current.set(...spawnPosition);
         }
-
-        if (!characterFilterRef.current) {
-            characterFilterRef.current = filter.forWorld(world);
-            filter.copy(characterFilterRef.current, baseQueryFilter);
-            characterFilterRef.current.bodyFilter = characterBodyFilterRef.current;
-        }
-
         const character = characterRef.current;
-        const characterFilter = characterFilterRef.current;
+        const halfHeight = radius + halfHeightOfCylinder;
 
         state.camera.getWorldDirection(forwardVector);
         forwardVector.y = 0;
@@ -442,16 +409,11 @@ const FirstPersonPlayer = forwardRef<FirstPersonPlayerRef, FirstPersonPlayerProp
         const simulationSteps = Math.floor((simulationAccumulatorRef.current + 1e-9) / PLAYER_FIXED_STEP);
         const simulatedDelta = simulationSteps * PLAYER_FIXED_STEP;
         let grounded = groundedRef.current;
-        const carry = platformSupport.carry(world, character);
+        const carry = platformSupport.carry(character.position);
         previousSimulationPositionRef.current.add(carry);
         currentSimulationPositionRef.current.add(carry);
-        if (simulationSteps > 0) {
-            kcc.refreshContacts(world, character, characterFilter, platformSupport.listener);
-            grounded = kcc.isSupported(character);
-        }
         for (let stepIndex = 0; stepIndex < simulationSteps; stepIndex += 1) {
             previousSimulationPositionRef.current.copy(currentSimulationPositionRef.current);
-            platformSupport.capture(world, character);
 
             if (hasMovementInput) {
                 const acceleration = grounded ? groundAccel : airAccel;
@@ -461,25 +423,29 @@ const FirstPersonPlayer = forwardRef<FirstPersonPlayerRef, FirstPersonPlayerProp
                 if (planarVelocity.lengthSq() < 1e-6) planarVelocity.set(0, 0, 0);
             }
 
-            const currentVelocityY = character.linearVelocity[1];
             const jumping = grounded && jumpQueuedRef.current;
             if (jumping) {
-                character.linearVelocity[1] = (platformSupport.body?.motionProperties.linearVelocity[1] ?? 0) + jumpSpeed;
+                const support = platformSupport.body;
+                const platformSpeed = support ? b3.b3Body_GetLinearVelocity(playerBodyVelocity, support)[1] : 0;
+                character.vy = platformSpeed + jumpSpeed;
                 jumpQueuedRef.current = false;
-            } else {
-                character.linearVelocity[1] = grounded
-                    ? 0
-                    : currentVelocityY + GRAVITY[1] * PLAYER_FIXED_STEP;
-            }
-
-            character.linearVelocity[0] = planarVelocity.x;
-            character.linearVelocity[2] = planarVelocity.z;
-
-            kcc.update(world, character, PLAYER_FIXED_STEP, GRAVITY, updateSettingsRef.current, platformSupport.listener, characterFilter);
-            grounded = !jumping && kcc.isSupported(character);
-            if (grounded) platformSupport.capture(world, character);
-            else platformSupport.clear();
-            currentSimulationPositionRef.current.set(character.position[0], character.position[1], character.position[2]);
+            } else if (grounded) character.vy = 0;
+            character.vy += GRAVITY * PLAYER_FIXED_STEP;
+            const feet: Position = [character.position[0], character.position[1] - halfHeight, character.position[2]];
+            let support: b3BodyId | null = null;
+            const motion = character.move(feet, 2 * halfHeight, [planarVelocity.x, character.vy, planarVelocity.z],
+                PLAYER_FIXED_STEP, (shape, normal) => {
+                    if (normal[1] < .65) return;
+                    const body = b3.b3Shape_GetBody(shape);
+                    if (b3.b3Body_GetType(body) === b3.b3BodyType.b3_kinematicBody) support = body;
+                });
+            character.position = [motion.position[0], motion.position[1] + halfHeight, motion.position[2]];
+            character.vy = character.vy > 0
+                ? Math.max(0, Math.min(character.vy, motion.velocity[1]))
+                : Math.min(0, Math.max(character.vy, motion.velocity[1]));
+            grounded = !jumping && motion.grounded;
+            platformSupport.capture(grounded ? support : null);
+            currentSimulationPositionRef.current.set(...character.position);
         }
         simulationAccumulatorRef.current -= simulatedDelta;
         groundedRef.current = grounded;
@@ -529,17 +495,7 @@ const FirstPersonPlayer = forwardRef<FirstPersonPlayerRef, FirstPersonPlayerProp
         playerGroup.quaternion.copy(identityQuaternion);
         playerGroup.updateMatrixWorld(true);
 
-        if (playerBodyRef.current) {
-            playerBodyPosition[0] = character.position[0];
-            playerBodyPosition[1] = character.position[1];
-            playerBodyPosition[2] = character.position[2];
-            rigidBody.setPosition(world, playerBodyRef.current, playerBodyPosition, true);
-            rigidBody.setQuaternion(world, playerBodyRef.current, playerBodyQuaternion, true);
-            playerBodyVelocity[0] = character.linearVelocity[0];
-            playerBodyVelocity[1] = character.linearVelocity[1];
-            playerBodyVelocity[2] = character.linearVelocity[2];
-            rigidBody.setLinearVelocity(world, playerBodyRef.current, playerBodyVelocity);
-        }
+        b3.b3Body_SetTransform(playerBodyRef.current, character.position, playerBodyQuaternion);
 
     }, -0.5); // After physics: carry by the platform's completed movement.
 
@@ -557,7 +513,6 @@ const FirstPersonPlayer = forwardRef<FirstPersonPlayerRef, FirstPersonPlayerProp
 
                 {gravityGun ? <GrabArms velocity={planarVelocityRef} /> : <NPCAimSystem
                     npcManager={npcManager}
-                    playerBodyRef={playerBodyRef}
                     maxDistance={targetDistance}
                     damage={npcDamage}
                     onTargetChange={onAimTargetChange}

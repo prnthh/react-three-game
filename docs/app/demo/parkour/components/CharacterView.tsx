@@ -1,11 +1,11 @@
 import { PerspectiveCamera, PointerLockControls } from '@react-three/drei';
 import { useFrame, useThree } from '@react-three/fiber';
-import { useContext, useEffect, useLayoutEffect, useMemo, useRef } from 'react';
+import { Suspense, useContext, useEffect, useLayoutEffect, useMemo, useRef } from 'react';
 import { CameraHelper, MathUtils, PerspectiveCamera as AimCamera, Quaternion, Vector3 } from 'three';
 import { soundManager, useGameObject, useNode, type ComponentViewProps } from 'react-three-game/viewer';
 import { withBasePath } from '../../../basePath';
 import { useCollisionWorld } from './CollisionSurfaceComponent';
-import { CharacterVisualsContext, createVisualRig, resetVisualGait, stepVisualGait, useCharacterVisuals } from './CharacterVisuals';
+import CharacterVisuals, { createVisualRig, resetVisualGait, stepVisualGait, type RunnerVisuals } from './CharacterVisuals';
 import { useParkourHUD } from '../hud';
 import { cameraFov, cameraRoll, wallrunYaw } from '../camera';
 import { CROUCH_HEIGHT, CROUCH_SPEED, DEFAULT_MOVEMENT_SETTINGS, STANDING_HEIGHT, isWallClimbing } from '../movement';
@@ -15,7 +15,7 @@ import { advanceParkour, createParkourSimulation, parkourRenderPosition, PARKOUR
 import { ParkourProfile } from '../profiling';
 import { Buttons, createAttempt, packCommand, unpackCommand, Replay, type Attempt } from '../replay';
 
-export type CharacterProperties = { speed: number; jumpSpeed: number; slideBoost: number; color: string; cameraBob: boolean; debug: boolean };
+export type CharacterProperties = { speed: number; jumpSpeed: number; slideBoost: number; cameraBob: boolean; debug: boolean };
 const STEP_SOUND = '/sound/step.mp3';
 const WIND_SOUND = '/sound/wind.mp3';
 const FOOTSTEP_INTERVAL = 0.3;
@@ -26,7 +26,7 @@ function crouchLean(speed: number) {
     return Math.acos((height - 2 * PLAYER_RADIUS) / (STANDING_HEIGHT - 2 * PLAYER_RADIUS));
 }
 
-function Controller(settings: CharacterProperties) {
+function Controller({ visuals, ...settings }: CharacterProperties & { visuals: RunnerVisuals }) {
     const object = useGameObject();
     const world = useCollisionWorld();
     const gl = useThree(state => state.gl);
@@ -38,7 +38,6 @@ function Controller(settings: CharacterProperties) {
     const debugCamera = useRef<AimCamera>(null);
     const cameraHelper = useRef<CameraHelper | null>(null);
     const debugTarget = useRef(new Vector3());
-    const visuals = useCharacterVisuals();
     const { root: body, pose } = visuals.player;
     const bodyRotation = useRef(new Quaternion());
     const up = useMemo(() => new Vector3(0, 1, 0), []);
@@ -350,11 +349,12 @@ function Controller(settings: CharacterProperties) {
 }
 export default function CharacterView({ properties, children, enabled }: ComponentViewProps<CharacterProperties>) {
     const { editMode } = useNode();
-    const player = useMemo(createVisualRig, []);
-    const replay = useMemo(createVisualRig, []);
-    const visuals = useMemo(() => ({ player, replay, color: properties.color }), [player, replay, properties.color]);
-    return <CharacterVisualsContext.Provider value={visuals}>
-        {enabled && !editMode && <Controller {...properties} />}
+    const visuals = useMemo(() => ({ player: createVisualRig(), replay: createVisualRig() }), []);
+    return <>
+        {enabled && !editMode && <Controller {...properties} visuals={visuals} />}
+        <Suspense fallback={null}>
+            <CharacterVisuals visuals={visuals} editMode={!!editMode} firstPerson={!!enabled && !editMode && !properties.debug} />
+        </Suspense>
         {children}
-    </CharacterVisualsContext.Provider>;
+    </>;
 }

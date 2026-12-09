@@ -1,8 +1,8 @@
 import { createNodeComponentType } from "react-three-game/viewer";
 import type { RefObject } from "react";
-import type { RigidBody } from "crashcat";
+import type { b3BodyId } from "box3d.js/inline";
 
-export interface FirstPersonPlayerRef { getBody(): RigidBody | null }
+export interface FirstPersonPlayerRef { getBody(): b3BodyId | null }
 
 export type PlayerControllerProperties = {
     radius?: number;

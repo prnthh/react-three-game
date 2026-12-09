@@ -92,7 +92,7 @@ export { registerBuiltInComponents } from '../runtime/components/index.js';
 export { default as TerrainComponent } from "../runtime/components/TerrainComponent.js";
 export type { TerrainProperties, TerrainLayer } from "../runtime/components/TerrainComponent.js";
 
-export { TERRAIN_SURFACE_COMPONENT } from '../runtime/terrain/terrainSurface.js';
+export { TERRAIN_SURFACE_COMPONENT, TERRAIN_FAILURE_COMPONENT } from '../runtime/terrain/terrainSurface.js';
 export type { TerrainSurface } from '../runtime/terrain/terrainSurface.js';
 
 export { default as BoxColliderComponent } from "../runtime/components/BoxColliderComponent.js";

@@ -1,11 +1,12 @@
 "use client";
 
-import { importCollisionModel } from "react-three-game/plugins/crashcat";
+import { importPhysicsModel } from "./importPhysicsModel";
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import { PrefabEditorMode, registerComponent, useSceneComponents, type GameObject, type Prefab } from "react-three-game/viewer";
 import { PrefabEditor } from "react-three-game/editor";
-import { CrashcatPhysicsComponent, CrashcatRuntime } from "react-three-game/plugins/crashcat";
+import { Box3DPhysicsComponent } from "../components/box3d/Box3DPhysicsComponent";
+import { Box3DRuntime } from "../components/box3d/Box3DRuntime";
 import initialWorld from "../../../public/prefabs/killbox/killbox.json";
 
 import PrefabSelector from "../../components/PrefabSelector";
@@ -80,7 +81,7 @@ function KillboxPlayerRuntime({
     />;
 }
 
-registerComponent(CrashcatPhysicsComponent);
+registerComponent(Box3DPhysicsComponent);
 registerComponent(ElevatorMover);
 registerComponent(OrbMover);
 registerComponent(NPCManagerComponent);
@@ -126,20 +127,20 @@ export default function KillboxDemo() {
     return (
         <main className="flex h-screen w-screen flex-col items-center justify-between bg-white dark:bg-black sm:items-start">
             <PrefabEditor
-                importModel={importCollisionModel}
+                importModel={importPhysicsModel}
                 basePath={BASE_PATH}
                 prefab={selectedPrefab}
                 mode={PrefabEditorMode.Edit}
                 canvasProps={{ id: GAME_CANVAS_ID }}
             >
-                <CrashcatRuntime>
+                <Box3DRuntime key={selectedPrefabName}>
                     <KillboxPlayerRuntime
                         key={`player-${selectedPrefabName}`}
                         targetDistance={selectedWeapon.range}
                         gravityGun={selectedWeapon.name === "Gravity Gun"}
                         onAimTargetChange={updateCrosshair}
                     />
-                </CrashcatRuntime>
+                </Box3DRuntime>
             </PrefabEditor>
             <div
                 ref={crosshairRef}

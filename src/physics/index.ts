@@ -4,7 +4,7 @@ import type { GameObject, Prefab } from "../core/types.js";
 import { ColliderWorld } from "./world.js";
 
 export { ColliderWorld };
-export type { Position } from "./box3d.js";
+export { b3, CapsuleMover, type Position } from "./box3d.js";
 
 export type PrefabCollider = (WorldBox | WorldMeshCollider) & { id: string };
 

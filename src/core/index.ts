@@ -49,3 +49,4 @@ export type { ComponentContext } from './componentContext.js';
 
 export { compileBoxCollider, compileMeshCollider, parseCollisionName } from "./collision.js";
 export type { BoxColliderProperties, MeshColliderProperties, WorldMeshCollider, WorldBox, CollisionVector } from "./collision.js";
+export { createRagdollSettings, type RagdollSettings } from './ragdoll.js';

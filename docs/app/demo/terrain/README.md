@@ -31,7 +31,7 @@ The image top edge maps to local negative Z (UV v=1). Height uses the red channe
 
 ## Material painting
 
-The tool paints material weights using planar layer textures. Height maps define the surface shape, and `TerrainPhysics` supplies collision geometry. Save scene JSON to preserve the editable procedural material. Higher map resolutions increase paint detail and scene/history size. The workshop uses repository textures and generated sample height/weight maps.
+The tool paints material weights using planar layer textures. Height maps define the surface shape, and `Box3DTerrain` supplies collision geometry. Save scene JSON to preserve the editable procedural material. Higher map resolutions increase paint detail and scene/history size. The workshop uses repository textures and generated sample height/weight maps.
 
 Automated tests cover height orientation/raycast agreement, weight conservation, brush footprint, pen pressure, pointer capture/cancellation, touch ownership, and one-write-per-stroke behavior. Browser checks include a cross-tile stroke and single-step undo/redo.
 
@@ -80,36 +80,14 @@ Open `/demo/terrain?profile=1` for a rolling 180-frame median/p95 and renderer r
 
 ## Terrain physics and Play
 
-The Crashcat plugin also exports `createColliderResidencyScheduler` for custom
-collider sets. Supply `activeLimit`, candidates `{ id, revision, distance }`, an
-asynchronous `build`, and synchronous `activate` / `deactivate` callbacks. It
-serializes preparation, caches plain shape data, rejects stale results and
-selects by distance with stable ID ties. Callers own external resources. `activeLimit` bounds active bodies; prepared shapes remain cached.
+Each tile pairs `Terrain` with `Box3DTerrain`. The collider uses the height-displaced geometry and its world transform. Changing the tile's geometry or moving it rebuilds its collider. Weight painting updates the visual material.
 
-Every tile has `TerrainPhysics` alongside `Terrain`. The physics component requires a nonempty height map on that same node; its inspector reports missing data explicitly. It reuses the displaced visual geometry, including its world transform, to build an exact triangle collider. Collider rebuilds follow height and transform changes; weight painting updates the visual material.
+`Box3DTerrainRuntime` keeps bodies for the **nearest two** tiles in the Box3D world. It caches the triangle buffers for previously prepared tiles and creates native meshes when those tiles become active again. Choose an active-body budget that covers the actors requiring terrain collision in your scene.
 
-`TerrainPhysicsRuntime`, explicitly mounted by the page with `activeLimit={2}`, owns a single worker that prepares BVHs one at a time, prioritizing the nearest tiles. Prepared shapes stay cached for the scene lifetime; only the **nearest two** have bodies in the physics world. Distances use transformed terrain bounds, ties are stable, and old worker results are ignored after geometry/transform changes or removal. Body switches reuse prepared BVHs. Worker failures appear as errors. A browser/bundler supporting module workers is required.
-
-Click **Play** to use the first-person capsule controller: **WASD** or **↑/↓** move, **←/→** turn, **Space** jumps, and dragging the canvas looks around. The controller runs during Play. The capsule waits while its nearby colliders prepare. The profile overlay includes active/prepared counts and measured activation/submission/update costs.
-
-The demo uses a camera-local collision budget for its single player. Choose an active-body budget that covers every actor requiring terrain collision in your scene. All prepared collider shapes stay cached on the CPU.
-
-Library setup:
-
-```tsx
-import { registerComponent } from 'react-three-game/viewer';
-import { CrashcatRuntime, TerrainPhysicsRuntime, TerrainPhysicsComponent } from 'react-three-game/plugins/crashcat';
-import { CharacterControllerComponent } from './components/CharacterControllerComponent';
-import 'react-three-game/plugins/crashcat/editor'; // optional custom missing-data inspector
-registerComponent(TerrainPhysicsComponent);
-registerComponent(CharacterControllerComponent);
-// Mount <CrashcatRuntime><TerrainPhysicsRuntime activeLimit={2} /></CrashcatRuntime>.
-// Choose the budget for your game. Add TerrainPhysics to a Terrain
-// node and CharacterController to a Transform node at a valid spawn position.
-```
+Click **Play** to use the first-person capsule controller. **WASD** or **↑/↓** move, **←/→** turn, **Space** jumps, and dragging the canvas looks around. The capsule waits for nearby colliders. The profile overlay shows the number of active and prepared tiles and the time spent updating them.
 
 ## Visual material displacement
 
 Layers accept `displacementMap` (linear grayscale, mid-gray is neutral) and `displacementScale` (full black-to-white range in local terrain units, default zero). The demo's rock layer uses its existing displacement texture at 0.35 units. TSL offsets vertices along local Y, blended by material weights. This uses the existing mesh subdivisions; normal maps provide detail between vertices. Render bounds include the maximum visual offset, while CPU heightmap geometry, physics colliders, and editor picking remain unchanged. Keep relief shallow so the visible surface stays close to the collision surface.
 
-The player controller is demo-owned: input bindings, movement rules and camera live in `components/CharacterControllerComponent.tsx`; the page renders `components/PlayerStatus.tsx` as ordinary React HTML. The Crashcat plugin owns physics integration and terrain collider preparation. Run Terrain in the browser runtime, where canvas image processing supports height decoding and painting.
+Terrain and Village share `CharacterControllerComponent` and the Box3D capsule solver. Run Terrain in the browser runtime, where canvas image processing supports height decoding and painting.

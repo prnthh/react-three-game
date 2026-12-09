@@ -17,7 +17,7 @@ shader graph and compatible material variations share rendering resources.
 box from authored dimensions, preserving predictable movement surfaces.
 
 Movement rules, fixed-step simulation and replay stay in demo code. The character
-component projects simulation state onto its node and visual rig. HUD and input
+component projects simulation state onto its node and a Remilio rig created with `useSkinnedModel`. Edit mode and the debug follow camera show the runner. The translucent replay ghost has its own skeleton and mixer, driven by recorded movement ticks. HUD and input
 are application integration. Lighting and renderer settings are authored in the
 scene JSON.
 

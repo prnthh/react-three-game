@@ -1,13 +1,13 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { registerAll, createWorldSettings, addBroadphaseLayer, addObjectLayer, enableCollision,
-    createWorld, updateWorld, rigidBody, box, capsule, MotionType } from 'crashcat';
+import { b3 } from 'react-three-game/physics';
+import { createGameEvents } from 'react-three-game/viewer';
+import { Box3DWorld, PLAYER } from '../app/demo/components/box3d/Box3DWorld.ts';
 
-registerAll();
 const prefab = JSON.parse(readFileSync(new URL('../public/prefabs/killbox/killbox.json', import.meta.url)));
 
-test('each lift has its own boarding sensor that detects the kinematic player', () => {
+test('each lift has its own boarding sensor that detects the kinematic player', t => {
     const lifts = prefab.root.children.filter(node => node.components?.elevatormover);
     const eventNames = lifts.map(node => node.components.elevatormover.properties.contactEventName);
     assert.equal(new Set(eventNames).size, lifts.length);
@@ -15,31 +15,34 @@ test('each lift has its own boarding sensor that detects the kinematic player', 
         const event = lift.components.elevatormover.properties.contactEventName;
         const sensor = prefab.root.children.find(node => node.components?.physics?.properties.sensorEnterEventName === event);
         assert.ok(sensor, 'activation event has an authored sensor');
+        assert.equal(sensor.components.physics.type, 'Box3DPhysics');
         assert.equal(sensor.components.physics.properties.sensor, true);
-        assert.equal(lift.components.crashcatPhysics.properties.type, 'kinematicPosition');
-        assert.notEqual(lift.components.crashcatPhysics.properties.sensor, true);
-        const settings = createWorldSettings();
-        const moving = addObjectLayer(settings, addBroadphaseLayer(settings));
-        const fixed = addObjectLayer(settings, addBroadphaseLayer(settings));
-        enableCollision(settings, moving, fixed);
-        const world = createWorld(settings);
-        const sensorBody = rigidBody.create(world, {
-            shape: box.create({ halfExtents: sensor.components.geometry.properties.args.map(size => size / 2) }),
+        assert.equal(lift.components.box3dPhysics.properties.type, 'kinematicPosition');
+        assert.notEqual(lift.components.box3dPhysics.properties.sensor, true);
+
+        const events = createGameEvents();
+        const world = new Box3DWorld(events);
+        t.after(() => world.dispose());
+        world.createBox(sensor.components.geometry.properties.args.map(size => size / 2), {
+            nodeId: sensor.id,
             position: sensor.components.transform.properties.position,
-            motionType: MotionType.STATIC, objectLayer: fixed, sensor: true,
+            sensor: true, sensorEnter: event,
         });
-        const [x,y,z] = lift.components.transform.properties.position;
-        const player = rigidBody.create(world, {
-            shape: capsule.create({radius:0.35,halfHeightOfCylinder:0.45}),
-            position:[x,y+0.85,z], motionType:MotionType.KINEMATIC, objectLayer:moving,
-            collideKinematicVsNonDynamic:true,
+        const [x, y, z] = lift.components.transform.properties.position;
+        const player = world.createCapsule(.35, .45, {
+            nodeId: 'player', position: [x, y + .85, z],
+            type: b3.b3BodyType.b3_kinematicBody, category: PLAYER,
         });
-        let entered = false;
-        updateWorld(world, { onContactAdded(a,b) {
-            if ((a === sensorBody && b === player) || (b === sensorBody && a === player)) entered = true;
-        } }, 1/60);
-        assert.ok(entered, 'standing on the platform triggers its sensor');
-        rigidBody.remove(world, player);
-        rigidBody.remove(world, sensorBody);
+        const entered = [], exited = [];
+        events.on(event, payload => entered.push(payload));
+        events.on('sensor:exit', payload => exited.push(payload));
+        world.step(1 / 60);
+        assert.equal(entered.length, 1);
+        assert.equal(entered[0].sourceNodeId, sensor.id);
+        assert.equal(entered[0].targetNodeId, 'player');
+        b3.b3Body_SetTransform(player, [x, y + 10, z], [0, 0, 0, 1]);
+        world.step(1 / 60);
+        assert.equal(exited.length, 1);
+        assert.equal(exited[0].targetNodeId, 'player');
     }
 });

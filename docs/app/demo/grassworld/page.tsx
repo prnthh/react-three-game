@@ -2,10 +2,8 @@
 
 import { PrefabEditorMode, registerComponent, type Prefab } from "react-three-game/viewer";
 import { PrefabEditor } from "react-three-game/editor";
-import {
-    CrashcatPhysicsComponent,
-    CrashcatRuntime,
-} from "react-three-game/plugins/crashcat";
+import { Box3DPhysicsComponent } from "../components/box3d/Box3DPhysicsComponent";
+import { Box3DRuntime } from "../components/box3d/Box3DRuntime";
 
 import { WaterComponent } from "./components/Water";
 import GrassWorld, { terrainHeight } from "./GrassWorld";
@@ -107,8 +105,8 @@ const grassWorldPrefab: Prefab = {
                         type: "GrassWorldPlayerPositionSync",
                         properties: {},
                     },
-                    crashcatPhysics: {
-                        type: "CrashcatPhysics",
+                    box3dPhysics: {
+                        type: "Box3DPhysics",
                         properties: {
                             type: "dynamic",
                             colliders: "ball",
@@ -223,15 +221,15 @@ export default function GrassWorldDemo() {
                     },
                 }}
             >
-                <CrashcatRuntime>
+                <Box3DRuntime>
                     <GrassWorld config={grassWorldConfig} />
-                </CrashcatRuntime>
+                </Box3DRuntime>
             </PrefabEditor>
         </main>
     );
 }
 
-registerComponent(CrashcatPhysicsComponent);
+registerComponent(Box3DPhysicsComponent);
 registerComponent(BallInputComponent);
 registerComponent(PlayerPositionSyncComponent);
 

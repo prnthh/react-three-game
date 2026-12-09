@@ -20,7 +20,7 @@ function box(id: string, position: Vec3, size: Vec3, materialName: string, dynam
             transform: { type: 'Transform', properties: { position, scale: size } },
             geometry: { type: 'Geometry', properties: { geometryType: 'box', args: [1, 1, 1] } },
             material: { type: 'Material', properties: { name: materialName } },
-            physics: { type: 'CrashcatPhysics', properties: {
+            physics: { type: 'Box3DPhysics', properties: {
                 type: dynamic ? 'dynamic' : 'fixed', colliders: 'cuboid',
                 startSleeping: dynamic, friction: 0.8, restitution: 0,
             } },

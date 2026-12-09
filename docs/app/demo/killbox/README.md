@@ -9,6 +9,6 @@
 
 Enter Play and click the canvas to capture the pointer. WASD/arrows move, Space jumps, 1–4/wheel select weapons, and left click attacks. The Gravity Gun uses right click to pick up/drop, and left click to throw a held object. Escape releases the pointer.
 
-Each lift has a separate, stationary boarding sensor that emits its activation event. The platform remains a solid kinematic body.
+Box3D runs the capsule mover, prop physics, NPC hitboxes and ragdolls. Each lift has a stationary boarding sensor and a separate kinematic platform that carries the player.
 
 Keep spawn configuration stable when changing weapons. Physics state must survive HUD updates. Check scene switching and Edit/Play transitions when changing runtime ownership.

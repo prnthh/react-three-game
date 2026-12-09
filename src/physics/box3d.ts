@@ -1,4 +1,4 @@
-import Box3D, { type b3Capsule, type b3CollisionPlane, type PlaneResultBuffer } from 'box3d.js/inline';
+import Box3D, { type b3Capsule, type b3CollisionPlane, type b3ShapeId, type b3WorldId, type PlaneResultBuffer } from 'box3d.js/inline';
 
 export const b3 = await Box3D();
 export type Position = [number, number, number];
@@ -9,26 +9,25 @@ const acceptShape = () => true;
 export function capsule(height: number, radius: number, margin = 0): b3Capsule {
     return { center1: [0, radius, 0], center2: [0, Math.max(radius, height - radius), 0], radius: radius + SKIN + margin };
 }
-/** Shared static world and capsule solver used by both fixed-step simulations. */
-export class StaticCollisionWorld {
-    protected readonly world = b3.b3CreateWorld(b3.b3DefaultWorldDef());
+type Contact = (shape: b3ShapeId, normal: Position, point: Position) => void;
+
+/** Capsule queries against the supplied Box3D world. Positions are at the feet. */
+export class CapsuleMover {
     private readonly planeResult = b3.createPlaneResult();
-    constructor(protected readonly radius: number) {}
-    protected addBox(center: Position, halfSize: Position, rotation: [number, number, number, number] = [0, 0, 0, 1]) {
-        const body = b3.b3DefaultBodyDef();
-        body.position = center;
-        body.rotation = rotation;
-        b3.b3CreateBoxShape(b3.b3CreateBody(this.world, body), b3.b3DefaultShapeDef(), ...halfSize);
-    }
-    dispose() { b3.b3DestroyWorld(this.world); }
-    private contacts(position: Position, mover: b3Capsule): b3CollisionPlane[] {
+    constructor(protected readonly world: b3WorldId, protected readonly radius: number) {}
+    private contacts(position: Position, mover: b3Capsule, onContact?: Contact): b3CollisionPlane[] {
         const planes: b3CollisionPlane[] = [];
         const result = this.planeResult;
-        b3.b3World_CollideMover(this.world, position, mover, filter, (_shape: unknown, buffer: PlaneResultBuffer) => {
+        b3.b3World_CollideMover(this.world, position, mover, filter, (shape: b3ShapeId, buffer: PlaneResultBuffer) => {
             for (let i = 0; i < buffer.count; i++) {
                 b3.getPlaneResultAt(result, buffer, i);
-                planes.push({ plane: { normal: [...result.plane.normal], offset: result.plane.offset },
+                const normal: Position = [...result.plane.normal];
+                planes.push({ plane: { normal, offset: result.plane.offset },
                     pushLimit: 1e10, push: 1, clipVelocity: true });
+                if (onContact) {
+                    const [x, y, z] = result.point;
+                    onContact(shape, normal, [position[0] + x, position[1] + y, position[2] + z]);
+                }
             }
             return true;
         });
@@ -62,12 +61,13 @@ export class StaticCollisionWorld {
     }
     /** Sweep the whole capsule along its 3D velocity, then solve the remaining motion at contact. */
     move(origin: Position, height: number, initialVelocity: Position, deltaTime: number,
-        onWall?: (normal: [number, number], velocity: Position) => Position) {
+        onWall?: (normal: [number, number], velocity: Position) => Position,
+        onContact?: Contact) {
         let position: Position = [...origin], velocity: Position = [...initialVelocity];
         const mover = capsule(height, this.radius);
         let remaining = deltaTime;
         for (let iteration = 0; iteration < 8 && remaining > 1e-8; iteration++) {
-            const planes = this.contacts(position, mover);
+            const planes = this.contacts(position, mover, onContact);
             for (const { plane } of planes) {
                 const [nx, ny, nz] = plane.normal;
                 if (onWall && Math.abs(ny) < 1e-4 && velocity[0] * nx + velocity[2] * nz < -1e-6) {
@@ -82,10 +82,24 @@ export class StaticCollisionWorld {
             if (remaining < 1e-8 || Math.hypot(...delta) < 1e-7) break;
         }
         mover.radius += 0.001;
-        const contacts = this.contacts(position, mover);
+        const contacts = this.contacts(position, mover, onContact);
         if (contacts.length) velocity = b3.b3ClipVector(velocity, contacts);
         const grounded = contacts.some(({ plane: { normal } }) => normal[1] > 0.65
             && initialVelocity.reduce((dot, v, i) => dot + v * normal[i], 0) <= 1e-5);
         return { position, velocity, grounded };
     }
+}
+
+/** Owns the static query world used by Parkour and FPS. */
+export class StaticCollisionWorld extends CapsuleMover {
+    constructor(radius: number) {
+        super(b3.b3CreateWorld(b3.b3DefaultWorldDef()), radius);
+    }
+    protected addBox(center: Position, halfSize: Position, rotation: [number, number, number, number] = [0, 0, 0, 1]) {
+        const body = b3.b3DefaultBodyDef();
+        body.position = center;
+        body.rotation = rotation;
+        b3.b3CreateBoxShape(b3.b3CreateBody(this.world, body), b3.b3DefaultShapeDef(), ...halfSize);
+    }
+    dispose() { b3.b3DestroyWorld(this.world); }
 }

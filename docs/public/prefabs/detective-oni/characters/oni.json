@@ -15,8 +15,8 @@
           ]
         }
       },
-      "crashcatPhysics": {
-        "type": "CrashcatPhysics",
+      "box3dPhysics": {
+        "type": "Box3DPhysics",
         "properties": {
           "type": "kinematicPosition",
           "colliders": "capsule",

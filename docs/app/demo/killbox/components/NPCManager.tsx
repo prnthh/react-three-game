@@ -11,23 +11,8 @@ import {
     useSceneComponents,
 } from "react-three-game/viewer";
 import type { SkinnedMeshHandle, Component, ComponentViewProps, SceneComponent } from "react-three-game/viewer";
-import {
-    box,
-    capsule,
-    castRay,
-    CastRayStatus,
-    ConstraintSpace,
-    createClosestCastRayCollector,
-    createDefaultCastRaySettings,
-    filter,
-    MotionType,
-    rigidBody,
-    swingTwistConstraint,
-    type Filter,
-    type RigidBody,
-    type SwingTwistConstraint,
-} from "crashcat";
-import { quat, vec3, type Vec3 } from "mathcat";
+import type { b3BodyId, b3JointId, b3Quat } from "box3d.js/inline";
+import { b3, type Position } from "react-three-game/physics";
 import {
     Bone,
     Box3,
@@ -42,7 +27,8 @@ import {
 } from "three";
 
 import { PLAYER_CONTROLLER_COMPONENT, type PlayerRegistration } from "./playerState";
-import { useCrashcat, type CrashcatApi } from "react-three-game/plugins/crashcat";
+import { useBox3D } from "../../components/box3d/Box3DRuntime";
+import type { Box3DWorld } from "../../components/box3d/Box3DWorld";
 
 const DEFAULT_NPC_SCALE = 0.92;
 const DEFAULT_NPC_SPEED = 1.15;
@@ -83,10 +69,14 @@ const objectLocalPosition = new Vector3();
 const localRay = new Ray();
 const unitScale = new Vector3(1, 1, 1);
 const localBodyBox = new Box3();
-const navigationProbeCollector = createClosestCastRayCollector();
-const navigationProbeSettings = createDefaultCastRaySettings();
 const navigationProbeOrigin: [number, number, number] = [0, 0, 0];
 const navigationProbeDirection: [number, number, number] = [0, 0, 1];
+const readPosition: Position = [0, 0, 0];
+const readRotation: b3Quat = [0, 0, 0, 1];
+const identity: b3Quat = [0, 0, 0, 1];
+const zero: Position = [0, 0, 0];
+const { b3_kinematicBody: KINEMATIC, b3_dynamicBody: DYNAMIC } = b3.b3BodyType;
+
 const AXIS_X = new Vector3(1, 0, 0);
 const AXIS_Y = new Vector3(0, 1, 0);
 const AXIS_Z = new Vector3(0, 0, 1);
@@ -124,7 +114,6 @@ type NPCAnimState = "idle" | "walk" | "run";
 export type NPCData = {
     id: string;
     position: readonly [number, number, number];
-    model: SkinnedMeshHandle;
     scale?: number;
     speed?: number;
     ragdollLifetime?: number;
@@ -145,7 +134,6 @@ type StoredNPC = {
     randomState: number;
     hp: number;
     maxHp: number;
-    model: SkinnedMeshHandle;
     scale: number;
     speed: number;
     ragdollLifetime: number;
@@ -177,13 +165,12 @@ type NPCRuntime = {
     localScale: Vector3;
     boneRestTransforms: Map<Bone, BoneRestTransform>;
     bindings: Map<NPCBodyPart, BoneBinding>;
-    bodies: Map<NPCBodyPart, RigidBody>;
-    navigationBody: RigidBody | null;
-    navigationFilter: Filter | null;
+    bodies: Map<NPCBodyPart, b3BodyId>;
+    navigationBody: b3BodyId | null;
     navigationDirection: Vector3;
     navigationBlocked: boolean;
     hitboxSyncAccumulator: number;
-    constraints: SwingTwistConstraint[];
+    constraints: b3JointId[];
 };
 
 export type NPCHit = {
@@ -318,7 +305,6 @@ function createStoredNPC(npc: NPCData): StoredNPC {
         randomState: hashNPCId(npc.id),
         hp,
         maxHp,
-        model: npc.model,
         scale: Math.max(0.01, npc.scale ?? DEFAULT_NPC_SCALE),
         speed: Math.max(0, npc.speed ?? DEFAULT_NPC_SPEED),
         ragdollLifetime: Math.max(0, npc.ragdollLifetime ?? DEFAULT_RAGDOLL_LIFETIME),
@@ -370,107 +356,54 @@ function resetRuntime(runtime: NPCRuntime) {
     root.updateMatrixWorld(true);
 }
 
-function getTangent(axis: Vec3): Vec3 {
-    const tangent = vec3.create();
-    if (Math.abs(axis[0]) <= Math.abs(axis[1]) && Math.abs(axis[0]) <= Math.abs(axis[2])) {
-        vec3.set(tangent, 0, -axis[2], axis[1]);
-    } else if (Math.abs(axis[1]) <= Math.abs(axis[2])) {
-        vec3.set(tangent, axis[2], 0, -axis[0]);
-    } else {
-        vec3.set(tangent, -axis[1], axis[0], 0);
-    }
-    return vec3.normalize(tangent, tangent);
-}
-
-function createNPCBodies(api: CrashcatApi, id: string, scale: number) {
-    const bodies = new Map<NPCBodyPart, RigidBody>();
+function createNPCBodies(api: Box3DWorld, id: string, scale: number) {
+    const bodies = new Map<NPCBodyPart, b3BodyId>();
     for (const [part, definition] of BODY_PART_ENTRIES) {
-        const halfExtents = definition.halfExtents.map(value => value * scale) as [number, number, number];
-        const nodeId = `${id}-${part}`;
-        const body = rigidBody.create(api.world, {
-            shape: box.create({
-                halfExtents: vec3.fromValues(...halfExtents),
-                convexRadius: Math.min(...halfExtents) * 0.35,
-                density: 1,
-            }),
-            objectLayer: api.movingObjectLayer,
-            motionType: MotionType.KINEMATIC,
-            position: vec3.create(),
-            quaternion: quat.create(),
-            collideKinematicVsNonDynamic: false,
-            linearDamping: 0.24,
-            angularDamping: 0.65,
-            maxLinearVelocity: NPC_RAGDOLL_MAX_LINEAR_VELOCITY,
-            maxAngularVelocity: NPC_RAGDOLL_MAX_ANGULAR_VELOCITY,
-            userData: { nodeId, ragdoll: true },
+        const halfExtents = definition.halfExtents.map(value => value * scale) as Position;
+        const body = api.createBox(halfExtents, {
+            nodeId: `${id}-${part}`,
+            type: KINEMATIC,
+            density: 1,
+            ragdoll: true,
+            linearDamping: .24,
+            angularDamping: .65,
         });
-        api.register(nodeId, body, { motionType: MotionType.KINEMATIC, sensor: false });
         bodies.set(part, body);
     }
     return bodies;
 }
 
-function createNPCNavigationBody(api: CrashcatApi, runtime: NPCRuntime) {
-    const nodeId = `${runtime.data.id}-navigation`;
-    const body = rigidBody.create(api.world, {
-        shape: capsule.create({
-            radius: NPC_NAVIGATION_RADIUS,
-            halfHeightOfCylinder: NPC_NAVIGATION_HALF_HEIGHT,
-        }),
-        objectLayer: api.movingObjectLayer,
-        motionType: MotionType.KINEMATIC,
-        position: [
-            runtime.data.position.x,
-            runtime.data.position.y + NPC_NAVIGATION_CENTER_HEIGHT,
-            runtime.data.position.z,
-        ],
-        quaternion: [0, 0, 0, 1],
-        collideKinematicVsNonDynamic: true,
+function createNPCNavigationBody(api: Box3DWorld, runtime: NPCRuntime) {
+    const { id, position } = runtime.data;
+    return api.createCapsule(NPC_NAVIGATION_RADIUS, NPC_NAVIGATION_HALF_HEIGHT, {
+        nodeId: `${id}-navigation`,
+        type: KINEMATIC,
+        position: [position.x, position.y + NPC_NAVIGATION_CENTER_HEIGHT, position.z],
         friction: 0,
-        userData: { nodeId },
     });
-    api.register(nodeId, body, { motionType: MotionType.KINEMATIC, sensor: false });
-    return body;
 }
 
-function syncNavigationBody(runtime: NPCRuntime, api: CrashcatApi) {
+function syncNavigationBody(runtime: NPCRuntime) {
     const body = runtime.navigationBody;
     if (!body) return;
-    rigidBody.setPosition(api.world, body, [
-        runtime.data.position.x,
-        runtime.data.position.y + NPC_NAVIGATION_CENTER_HEIGHT,
-        runtime.data.position.z,
-    ], true);
+    if (!b3.b3Body_IsEnabled(body)) b3.b3Body_Enable(body);
+    const { x, y, z } = runtime.data.position;
+    b3.b3Body_SetTransform(body, [x, y + NPC_NAVIGATION_CENTER_HEIGHT, z], identity);
 }
 
-function disableNavigationBody(runtime: NPCRuntime, api: CrashcatApi) {
-    const body = runtime.navigationBody;
-    if (!body) return;
-    rigidBody.setPosition(api.world, body, [runtime.data.position.x, -1000, runtime.data.position.z], true);
-}
-
-function hasNavigationObstacle(runtime: NPCRuntime, api: CrashcatApi, direction: Vector3) {
-    if (!runtime.navigationFilter) return false;
-    navigationProbeOrigin[0] = runtime.data.position.x + direction.x * (NPC_NAVIGATION_RADIUS + 0.04);
-    navigationProbeOrigin[1] = runtime.data.position.y + NPC_NAVIGATION_CENTER_HEIGHT;
-    navigationProbeOrigin[2] = runtime.data.position.z + direction.z * (NPC_NAVIGATION_RADIUS + 0.04);
-    navigationProbeDirection[0] = direction.x;
+function hasNavigationObstacle(runtime: NPCRuntime, api: Box3DWorld, direction: Vector3) {
+    const { position, id } = runtime.data;
+    navigationProbeOrigin[0] = position.x + direction.x * (NPC_NAVIGATION_RADIUS + .04);
+    navigationProbeOrigin[1] = position.y + NPC_NAVIGATION_CENTER_HEIGHT;
+    navigationProbeOrigin[2] = position.z + direction.z * (NPC_NAVIGATION_RADIUS + .04);
+    navigationProbeDirection[0] = direction.x * NPC_OBSTACLE_PROBE_LENGTH;
     navigationProbeDirection[1] = 0;
-    navigationProbeDirection[2] = direction.z;
-    navigationProbeCollector.reset();
-    castRay(
-        api.world,
-        navigationProbeCollector,
-        navigationProbeSettings,
-        navigationProbeOrigin,
-        navigationProbeDirection,
-        NPC_OBSTACLE_PROBE_LENGTH,
-        runtime.navigationFilter,
-    );
-    return navigationProbeCollector.hit.status === CastRayStatus.COLLIDING;
+    navigationProbeDirection[2] = direction.z * NPC_OBSTACLE_PROBE_LENGTH;
+    return Boolean(api.ray(navigationProbeOrigin, navigationProbeDirection,
+        body => !api.bodyInfo(body)?.nodeId?.startsWith(`${id}-`)));
 }
 
-function syncAnimatedColliders(runtime: NPCRuntime, api: CrashcatApi) {
+function syncAnimatedColliders(runtime: NPCRuntime) {
     // Compute colliders from the complete animated skeleton, then reapply visual damage.
     restoreBoneScales(runtime);
     runtime.root.updateMatrixWorld(true);
@@ -486,17 +419,16 @@ function syncAnimatedColliders(runtime: NPCRuntime, api: CrashcatApi) {
             partDirection,
         );
         partStart.add(partEnd).multiplyScalar(0.5);
-        rigidBody.setPosition(api.world, body, [partStart.x, partStart.y, partStart.z], true);
-        rigidBody.setQuaternion(api.world, body, [partQuaternion.x, partQuaternion.y, partQuaternion.z, partQuaternion.w], true);
+        b3.b3Body_SetTransform(body, partStart.toArray(), partQuaternion.toArray());
     }
     applyHitPartScales(runtime);
 }
 
-function syncAnimatedCollidersAtFixedRate(runtime: NPCRuntime, api: CrashcatApi, delta: number) {
+function syncAnimatedCollidersAtFixedRate(runtime: NPCRuntime, delta: number) {
     runtime.hitboxSyncAccumulator += delta;
     if (runtime.hitboxSyncAccumulator < NPC_HITBOX_SYNC_INTERVAL) return;
     runtime.hitboxSyncAccumulator %= NPC_HITBOX_SYNC_INTERVAL;
-    syncAnimatedColliders(runtime, api);
+    syncAnimatedColliders(runtime);
 }
 
 function captureBoneOffsets(runtime: NPCRuntime) {
@@ -505,19 +437,16 @@ function captureBoneOffsets(runtime: NPCRuntime) {
         if (!body) continue;
         binding.bone.getWorldPosition(partStart);
         binding.bone.getWorldQuaternion(desiredBoneQuaternion);
-        partQuaternion.set(body.quaternion[0], body.quaternion[1], body.quaternion[2], body.quaternion[3]);
+        partQuaternion.fromArray(b3.b3Body_GetRotation(readRotation, body));
         inverseQuaternion.copy(partQuaternion).invert();
-        binding.positionOffset.set(
-            partStart.x - body.position[0],
-            partStart.y - body.position[1],
-            partStart.z - body.position[2],
-        ).applyQuaternion(inverseQuaternion);
+        bodyPosition.fromArray(b3.b3Body_GetPosition(readPosition, body));
+        binding.positionOffset.copy(partStart).sub(bodyPosition).applyQuaternion(inverseQuaternion);
         binding.quaternionOffset.copy(inverseQuaternion).multiply(desiredBoneQuaternion);
     }
 }
 
-function createNPCConstraints(runtime: NPCRuntime, api: CrashcatApi) {
-    const constraints: SwingTwistConstraint[] = [];
+function createNPCConstraints(runtime: NPCRuntime, api: Box3DWorld) {
+    const constraints: b3JointId[] = [];
     for (const [part, definition] of BODY_PART_ENTRIES) {
         if (!definition.parent) continue;
         const body = runtime.bodies.get(part);
@@ -526,101 +455,84 @@ function createNPCConstraints(runtime: NPCRuntime, api: CrashcatApi) {
         if (!body || !parentBody || !binding) continue;
 
         binding.bone.getWorldPosition(partStart);
-        const bodyQuaternion = partQuaternion.set(body.quaternion[0], body.quaternion[1], body.quaternion[2], body.quaternion[3]);
-        const childPivot = partStart.clone().sub(new Vector3(body.position[0], body.position[1], body.position[2]))
-            .applyQuaternion(inverseQuaternion.copy(bodyQuaternion).invert());
-        const parentBodyQuaternion = parentQuaternion.set(parentBody.quaternion[0], parentBody.quaternion[1], parentBody.quaternion[2], parentBody.quaternion[3]);
-        const parentPivot = partStart.clone().sub(new Vector3(parentBody.position[0], parentBody.position[1], parentBody.position[2]))
-            .applyQuaternion(inverseQuaternion.copy(parentBodyQuaternion).invert());
-        const childAxis = definition.axis === "x" ? vec3.fromValues(1, 0, 0) : vec3.fromValues(0, 1, 0);
-        const parentAxis = BODY_PARTS[definition.parent].axis === "x"
-            ? vec3.fromValues(1, 0, 0)
-            : vec3.fromValues(0, 1, 0);
-        const swingLimit = part === "head" ? Math.PI / 5
+        const def = b3.b3DefaultSphericalJointDef();
+        def.base.bodyIdA = body;
+        def.base.bodyIdB = parentBody;
+        const childRotation = partQuaternion.fromArray(b3.b3Body_GetRotation(readRotation, body));
+        const parentRotation = parentQuaternion.fromArray(b3.b3Body_GetRotation(readRotation, parentBody));
+        // Match the two joint frames in world space so the animated death pose is the reference pose.
+        desiredBoneQuaternion.copy(childRotation);
+        if (definition.axis === "y") desiredBoneQuaternion.multiply(new Quaternion().setFromUnitVectors(AXIS_X, AXIS_Y));
+        def.base.localFrameA = {
+            position: b3.b3Body_GetLocalPoint([0, 0, 0], body, partStart.toArray()),
+            quaternion: inverseQuaternion.copy(childRotation).invert().multiply(desiredBoneQuaternion).toArray(),
+        };
+        def.base.localFrameB = {
+            position: b3.b3Body_GetLocalPoint([0, 0, 0], parentBody, partStart.toArray()),
+            quaternion: inverseQuaternion.copy(parentRotation).invert().multiply(desiredBoneQuaternion).toArray(),
+        };
+        def.base.collideConnected = false;
+        def.enableConeLimit = true;
+        def.coneAngle = part === "head" ? Math.PI / 5
             : part === "torso" ? Math.PI / 6
-                : part.includes("Arm") ? Math.PI / 2.8
-                    : Math.PI / 4;
-        constraints.push(swingTwistConstraint.create(api.world, {
-            bodyIdA: body.id,
-            bodyIdB: parentBody.id,
-            position1: vec3.fromValues(childPivot.x, childPivot.y, childPivot.z),
-            position2: vec3.fromValues(parentPivot.x, parentPivot.y, parentPivot.z),
-            twistAxis1: childAxis,
-            planeAxis1: getTangent(childAxis),
-            twistAxis2: parentAxis,
-            planeAxis2: getTangent(parentAxis),
-            space: ConstraintSpace.LOCAL,
-            normalHalfConeAngle: swingLimit,
-            planeHalfConeAngle: swingLimit,
-            twistMinAngle: -Math.PI / 8,
-            twistMaxAngle: Math.PI / 8,
-        }));
+                : part.includes("Arm") ? Math.PI / 2.8 : Math.PI / 4;
+        def.enableTwistLimit = true;
+        def.lowerTwistAngle = -Math.PI / 8;
+        def.upperTwistAngle = Math.PI / 8;
+        constraints.push(b3.b3CreateSphericalJoint(api.world, def));
     }
     return constraints;
 }
 
-function clampMotionVector(value: Vec3, maximum: number) {
-    const lengthSq = value[0] * value[0] + value[1] * value[1] + value[2] * value[2];
-    if (!Number.isFinite(lengthSq)) {
-        vec3.set(value, 0, 0, 0);
-    } else if (lengthSq > maximum * maximum) {
-        vec3.scale(value, value, maximum / Math.sqrt(lengthSq));
-    }
-}
-
 function stabilizeRagdollMotion(runtime: NPCRuntime) {
     for (const body of runtime.bodies.values()) {
-        const motion = body.motionProperties;
-        clampMotionVector(motion.linearVelocity, NPC_RAGDOLL_MAX_LINEAR_VELOCITY);
-        clampMotionVector(motion.angularVelocity, NPC_RAGDOLL_MAX_ANGULAR_VELOCITY);
-
-        const rotation = body.quaternion;
-        const lengthSq = rotation[0] * rotation[0] + rotation[1] * rotation[1]
-            + rotation[2] * rotation[2] + rotation[3] * rotation[3];
-        if (!Number.isFinite(lengthSq) || lengthSq < 1e-8) {
-            quat.identity(rotation);
-            vec3.set(motion.linearVelocity, 0, 0, 0);
-            vec3.set(motion.angularVelocity, 0, 0, 0);
-        } else if (Math.abs(1 - lengthSq) > 1e-5) {
-            quat.normalize(rotation, rotation);
+        const linear = b3.b3Body_GetLinearVelocity(readPosition, body);
+        const linearSpeed = Math.hypot(...linear);
+        if (linearSpeed > NPC_RAGDOLL_MAX_LINEAR_VELOCITY) {
+            b3.b3Body_SetLinearVelocity(body, linear.map(v => v * NPC_RAGDOLL_MAX_LINEAR_VELOCITY / linearSpeed) as Position);
+        }
+        const angular = b3.b3Body_GetAngularVelocity(readPosition, body);
+        const angularSpeed = Math.hypot(...angular);
+        if (angularSpeed > NPC_RAGDOLL_MAX_ANGULAR_VELOCITY) {
+            b3.b3Body_SetAngularVelocity(body, angular.map(v => v * NPC_RAGDOLL_MAX_ANGULAR_VELOCITY / angularSpeed) as Position);
         }
     }
 }
 
-function activateRagdoll(runtime: NPCRuntime, api: CrashcatApi) {
+function activateRagdoll(runtime: NPCRuntime, api: Box3DWorld) {
     if (runtime.data.state === "dead") return;
     captureBoneOffsets(runtime);
-    runtime.constraints = createNPCConstraints(runtime, api);
     runtime.model.stop();
     for (const body of runtime.bodies.values()) {
-        rigidBody.setMotionType(api.world, body, MotionType.DYNAMIC, true);
-        rigidBody.setLinearVelocity(api.world, body, [0, 0, 0]);
-        rigidBody.setAngularVelocity(api.world, body, [0, 0, 0]);
+        b3.b3Body_SetType(body, DYNAMIC);
+        b3.b3Body_SetLinearVelocity(body, zero);
+        b3.b3Body_SetAngularVelocity(body, zero);
     }
-    disableNavigationBody(runtime, api);
+    runtime.constraints = createNPCConstraints(runtime, api);
+    if (runtime.navigationBody) b3.b3Body_Disable(runtime.navigationBody);
     runtime.data.state = "dead";
     runtime.data.stateTime = 0;
 }
 
-function deactivateRagdoll(runtime: NPCRuntime, api: CrashcatApi) {
-    runtime.constraints.forEach(constraint => swingTwistConstraint.remove(api.world, constraint));
+function deactivateRagdoll(runtime: NPCRuntime) {
+    runtime.constraints.forEach(joint => b3.b3DestroyJoint(joint, true));
     runtime.constraints = [];
     for (const body of runtime.bodies.values()) {
-        rigidBody.setMotionType(api.world, body, MotionType.KINEMATIC, true);
-        rigidBody.setLinearVelocity(api.world, body, [0, 0, 0]);
-        rigidBody.setAngularVelocity(api.world, body, [0, 0, 0]);
+        b3.b3Body_SetType(body, KINEMATIC);
+        b3.b3Body_SetLinearVelocity(body, zero);
+        b3.b3Body_SetAngularVelocity(body, zero);
     }
 }
 
 function syncBonesFromRagdoll(runtime: NPCRuntime) {
-    if ([...runtime.bodies.values()].every(body => body.sleeping)) return;
+    if ([...runtime.bodies.values()].every(body => !b3.b3Body_IsAwake(body))) return;
     for (const [part] of BODY_PART_ENTRIES) {
         const body = runtime.bodies.get(part);
         const binding = runtime.bindings.get(part);
         if (!body || !binding || !binding.bone.parent) continue;
-        partQuaternion.set(body.quaternion[0], body.quaternion[1], body.quaternion[2], body.quaternion[3]);
+        partQuaternion.fromArray(b3.b3Body_GetRotation(readRotation, body));
         desiredBonePosition.copy(binding.positionOffset).applyQuaternion(partQuaternion)
-            .add(bodyPosition.set(body.position[0], body.position[1], body.position[2]));
+            .add(bodyPosition.fromArray(b3.b3Body_GetPosition(readPosition, body)));
         desiredBoneQuaternion.copy(partQuaternion).multiply(binding.quaternionOffset);
         binding.bone.parent.updateWorldMatrix(true, false);
         binding.bone.parent.getWorldQuaternion(parentQuaternion);
@@ -642,8 +554,8 @@ function NPCDebugColliders({ runtime }: { runtime: NPCRuntime }) {
             const body = runtime.bodies.get(part);
             if (!mesh || !body) continue;
             mesh.visible = true;
-            mesh.position.set(body.position[0], body.position[1], body.position[2]);
-            mesh.quaternion.set(body.quaternion[0], body.quaternion[1], body.quaternion[2], body.quaternion[3]);
+            mesh.position.fromArray(b3.b3Body_GetPosition(readPosition, body));
+            mesh.quaternion.fromArray(b3.b3Body_GetRotation(readRotation, body));
             const color = ragdolled ? "#ff7a18" : runtime.data.hitParts.has(part) ? "#ff2244" : "#00ff88";
             (mesh.material as MeshBasicMaterial).color.set(color);
         }
@@ -651,15 +563,15 @@ function NPCDebugColliders({ runtime }: { runtime: NPCRuntime }) {
         const navigationBody = runtime.navigationBody;
         if (navigationMesh && navigationBody) {
             navigationMesh.visible = runtime.data.state !== "dead";
-            navigationMesh.position.set(navigationBody.position[0], navigationBody.position[1], navigationBody.position[2]);
+            navigationMesh.position.fromArray(b3.b3Body_GetPosition(readPosition, navigationBody));
         }
         const navigationProbeMesh = navigationProbeMeshRef.current;
         if (navigationProbeMesh && navigationBody) {
             navigationProbeMesh.visible = navigationMesh?.visible ?? false;
             navigationProbeMesh.position.set(
-                navigationBody.position[0] + runtime.navigationDirection.x * (NPC_NAVIGATION_RADIUS + 0.04 + NPC_OBSTACLE_PROBE_LENGTH / 2),
-                navigationBody.position[1],
-                navigationBody.position[2] + runtime.navigationDirection.z * (NPC_NAVIGATION_RADIUS + 0.04 + NPC_OBSTACLE_PROBE_LENGTH / 2),
+                readPosition[0] + runtime.navigationDirection.x * (NPC_NAVIGATION_RADIUS + 0.04 + NPC_OBSTACLE_PROBE_LENGTH / 2),
+                readPosition[1],
+                readPosition[2] + runtime.navigationDirection.z * (NPC_NAVIGATION_RADIUS + 0.04 + NPC_OBSTACLE_PROBE_LENGTH / 2),
             );
             navigationProbeMesh.quaternion.setFromUnitVectors(AXIS_Z, runtime.navigationDirection);
             (navigationProbeMesh.material as MeshBasicMaterial).color.set(runtime.navigationBlocked ? "#ff3344" : "#ffd400");
@@ -698,25 +610,20 @@ function NPCDebugColliders({ runtime }: { runtime: NPCRuntime }) {
 }
 
 function NPCInstance({
-    data,
-    register,
-}: {
-    data: StoredNPC;
-    register: (runtime: NPCRuntime | null, id: string) => void;
-}) {
-    return <LoadedNPCInstance data={data} model={data.model} register={register} />;
-}
-
-function LoadedNPCInstance({
-    data,
+    id,
     model,
+    settings,
     register,
 }: {
-    data: StoredNPC;
+    id: string;
     model: SkinnedMeshHandle;
+    settings: NPCManagerProperties;
     register: (runtime: NPCRuntime | null, id: string) => void;
 }) {
-    const api = useCrashcat();
+    const api = useBox3D();
+    const data = useMemo(() => createStoredNPC({
+        ...settings, id, position: model.object.getWorldPosition(new Vector3()).toArray(),
+    }), [id, model, settings]);
     const runtime = useMemo<NPCRuntime>(() => {
         const root = model.object;
         const localPosition = root.position.clone();
@@ -757,9 +664,8 @@ function LoadedNPCInstance({
             localScale,
             boneRestTransforms,
             bindings,
-            bodies: new Map<NPCBodyPart, RigidBody>(),
+            bodies: new Map<NPCBodyPart, b3BodyId>(),
             navigationBody: null,
-            navigationFilter: null,
             navigationDirection: new Vector3(0, 0, 1),
             navigationBlocked: false,
             hitboxSyncAccumulator: 0,
@@ -777,20 +683,16 @@ function LoadedNPCInstance({
         runtime.model.update(0);
         runtime.bodies = createNPCBodies(api, data.id, data.scale);
         runtime.navigationBody = createNPCNavigationBody(api, runtime);
-        runtime.navigationFilter = filter.forWorld(api.world);
-        filter.copy(runtime.navigationFilter, api.queryFilter);
-        const ownNodePrefix = `${data.id}-`;
-        runtime.navigationFilter.bodyFilter = body => {
-            const nodeId = (body.userData as { nodeId?: unknown } | undefined)?.nodeId;
-            return nodeId !== "player" && (typeof nodeId !== "string" || !nodeId.startsWith(ownNodePrefix));
-        };
-        syncAnimatedColliders(runtime, api);
-        syncNavigationBody(runtime, api);
+        syncAnimatedColliders(runtime);
+        syncNavigationBody(runtime);
         register(runtime, data.id);
         return () => {
             if (runtime.data.state === "dead") {
                 const hips = runtime.bodies.get("hips");
-                if (hips) data.position.set(hips.position[0], data.spawnPosition.y, hips.position[2]);
+                if (hips && api.active) {
+                    const [x, , z] = b3.b3Body_GetPosition(readPosition, hips);
+                    data.position.set(x, data.spawnPosition.y, z);
+                }
                 enterIdle(data);
                 data.hp = data.maxHp;
                 data.hitParts.clear();
@@ -799,11 +701,10 @@ function LoadedNPCInstance({
                 runtime.root.getWorldPosition(objectWorldPosition);
                 data.position.copy(objectWorldPosition);
             }
-            runtime.constraints.forEach(constraint => swingTwistConstraint.remove(api.world, constraint));
-            BODY_PART_ENTRIES.forEach(([part]) => api.unregister(`${data.id}-${part}`));
-            api.unregister(`${data.id}-navigation`);
+            if (api.active) runtime.constraints.forEach(joint => b3.b3DestroyJoint(joint, true));
+            runtime.bodies.forEach(body => api.removeBody(body));
+            if (runtime.navigationBody) api.removeBody(runtime.navigationBody);
             runtime.navigationBody = null;
-            runtime.navigationFilter = null;
             register(null, data.id);
             runtime.model.stop();
             runtime.boneRestTransforms.forEach((transform, bone) => {
@@ -829,21 +730,7 @@ function LoadedNPCInstance({
 }
 
 const NPCSystem = forwardRef<NPCManagerRef, NPCSystemProps>(function NPCSystem({ models, settings, player }, ref) {
-    const api = useCrashcat();
-    const [npcs] = useState(() => models.map(({ key: id, value: model }) => {
-        model.object.updateWorldMatrix(true, false);
-        model.object.getWorldPosition(objectWorldPosition);
-        return createStoredNPC({
-            id,
-            position: [objectWorldPosition.x, objectWorldPosition.y, objectWorldPosition.z],
-            model,
-            scale: settings.scale,
-            maxHp: settings.maxHp,
-            speed: settings.speed,
-            ragdollLifetime: settings.ragdollLifetime,
-            debugRagdoll: settings.debugRagdoll,
-        });
-    }));
+    const api = useBox3D();
     const runtimesRef = useRef(new Map<string, NPCRuntime>());
     const playerPositionRef = useRef(new Vector3());
     const movementRef = useRef(new Vector3());
@@ -868,8 +755,8 @@ const NPCSystem = forwardRef<NPCManagerRef, NPCSystemProps>(function NPCSystem({
                     const scale = runtime.data.scale;
                     localBodyBox.min.set(-halfExtents[0] * scale, -halfExtents[1] * scale, -halfExtents[2] * scale);
                     localBodyBox.max.set(halfExtents[0] * scale, halfExtents[1] * scale, halfExtents[2] * scale);
-                    partStart.set(body.position[0], body.position[1], body.position[2]);
-                    partQuaternion.set(body.quaternion[0], body.quaternion[1], body.quaternion[2], body.quaternion[3]);
+                    partStart.fromArray(b3.b3Body_GetPosition(readPosition, body));
+                    partQuaternion.fromArray(b3.b3Body_GetRotation(readRotation, body));
                     bodyMatrix.compose(partStart, partQuaternion, unitScale);
                     inverseBodyMatrix.copy(bodyMatrix).invert();
                     localRay.copy(aimRaycaster.ray).applyMatrix4(inverseBodyMatrix);
@@ -878,7 +765,7 @@ const NPCSystem = forwardRef<NPCManagerRef, NPCSystemProps>(function NPCSystem({
                     const distance = aimRaycaster.ray.origin.distanceTo(worldHitPoint);
                     if (distance > maxDistance) continue;
                     if (closestHit && closestHit.distance <= distance) continue;
-                    closestHit = { npcId: runtime.data.id, bodyId: Number(body.id), distance, point: worldHitPoint.clone(), bodyPart };
+                    closestHit = { npcId: runtime.data.id, bodyId: body.index1, distance, point: worldHitPoint.clone(), bodyPart };
                 }
             }
             return closestHit;
@@ -905,9 +792,9 @@ const NPCSystem = forwardRef<NPCManagerRef, NPCSystemProps>(function NPCSystem({
 
     useFrame((_, delta) => {
         if (!api) return;
-        const playerPosition = player.runtime.current?.getBody()?.position;
-        if (!playerPosition) return;
-        playerPositionRef.current.set(playerPosition[0], playerPosition[1], playerPosition[2]);
+        const playerBody = player.runtime.current?.getBody();
+        if (!playerBody || !api.active) return;
+        playerPositionRef.current.fromArray(b3.b3Body_GetPosition(readPosition, playerBody));
 
         for (const runtime of runtimesRef.current.values()) {
             const { data, root, model } = runtime;
@@ -916,10 +803,10 @@ const NPCSystem = forwardRef<NPCManagerRef, NPCSystemProps>(function NPCSystem({
                 stabilizeRagdollMotion(runtime);
                 syncBonesFromRagdoll(runtime);
                 if (data.stateTime >= data.ragdollLifetime) {
-                    deactivateRagdoll(runtime, api);
+                    deactivateRagdoll(runtime);
                     resetRuntime(runtime);
-                    syncAnimatedColliders(runtime, api);
-                    syncNavigationBody(runtime, api);
+                    syncAnimatedColliders(runtime);
+                    syncNavigationBody(runtime);
                 }
                 continue;
             }
@@ -996,10 +883,10 @@ const NPCSystem = forwardRef<NPCManagerRef, NPCSystemProps>(function NPCSystem({
                 setObjectWorldPosition(root, data.position);
             }
             model.update(delta);
-            syncAnimatedCollidersAtFixedRate(runtime, api, delta);
-            syncNavigationBody(runtime, api);
+            syncAnimatedCollidersAtFixedRate(runtime, delta);
+            syncNavigationBody(runtime);
         }
     });
 
-    return <>{npcs.map(data => <NPCInstance key={data.id} data={data} register={register} />)}</>;
+    return <>{models.map(({ key, value }) => <NPCInstance key={key} id={key} model={value} settings={settings} register={register} />)}</>;
 });

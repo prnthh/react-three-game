@@ -52,8 +52,8 @@
               "name": "prefabs/killbox/street:street-ground"
             }
           },
-          "crashcatPhysics": {
-            "type": "CrashcatPhysics",
+          "box3dPhysics": {
+            "type": "Box3DPhysics",
             "properties": {
               "friction": 0.8,
               "restitution": 0

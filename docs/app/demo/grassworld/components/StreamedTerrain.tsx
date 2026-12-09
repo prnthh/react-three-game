@@ -1,8 +1,7 @@
 import { useTexture } from "@react-three/drei";
 import { useFrame } from "@react-three/fiber";
-import { MotionType, rigidBody, triangleMesh } from "crashcat";
 import { memo, useEffect, useMemo, useRef, useState } from "react";
-import { useCrashcat } from "react-three-game/plugins/crashcat";
+import { useBox3D } from "../../components/box3d/Box3DRuntime";
 import {
     Color,
     Float32BufferAttribute,
@@ -42,7 +41,7 @@ const TerrainChunk = memo(function TerrainChunk({
     material,
     waterLevel,
 }: TerrainChunkProps) {
-    const crashcat = useCrashcat();
+    const world = useBox3D();
     const geometry = useMemo(() => {
         const value = new PlaneGeometry(chunkSize, chunkSize, TERRAIN_SEGMENTS, TERRAIN_SEGMENTS);
         value.rotateX(-Math.PI / 2);
@@ -83,25 +82,15 @@ const TerrainChunk = memo(function TerrainChunk({
     }, [chunkSize, heightAt, waterLevel, x, z]);
 
     useEffect(() => {
-        if (!crashcat || !geometry.index) return;
-        const nodeId = `grassworld-terrain-${x}:${z}`;
-        const shape = triangleMesh.create({
-            positions: Array.from(geometry.attributes.position.array),
-            indices: Array.from(geometry.index.array),
-        });
-        const body = rigidBody.create(crashcat.world, {
-            shape,
-            motionType: MotionType.STATIC,
-            objectLayer: crashcat.staticObjectLayer,
-            position: [x * chunkSize, 0, z * chunkSize],
-            friction: 0.9,
-            restitution: 0,
-            enhancedInternalEdgeRemoval: true,
-            userData: { nodeId },
-        });
-        crashcat.register(nodeId, body, { motionType: MotionType.STATIC, sensor: false });
-        return () => crashcat.unregister(nodeId);
-    }, [chunkSize, crashcat, geometry, x, z]);
+        if (!world?.active || !geometry.index) return;
+        const body = world.createTerrain(
+            new Float32Array(geometry.attributes.position.array),
+            new Uint32Array(geometry.index.array),
+            0.9,
+            { position: [x * chunkSize, 0, z * chunkSize] },
+        );
+        return () => world.removeBody(body);
+    }, [chunkSize, world, geometry, x, z]);
 
     // R3F owns the mounted geometry and defers GPU disposal when a chunk leaves.
     // The streamer owns the material shared by all chunks.

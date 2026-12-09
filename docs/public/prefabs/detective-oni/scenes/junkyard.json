@@ -258,8 +258,8 @@
                   "name": "prefabs/detective-oni/scenes/junkyard:office-foundation"
                 }
               },
-              "crashcatPhysics": {
-                "type": "CrashcatPhysics",
+              "box3dPhysics": {
+                "type": "Box3DPhysics",
                 "properties": {
                   "type": "fixed",
                   "colliders": "cuboid"
@@ -302,8 +302,8 @@
                   "name": "prefabs/detective-oni/scenes/junkyard:office-brick"
                 }
               },
-              "crashcatPhysics": {
-                "type": "CrashcatPhysics",
+              "box3dPhysics": {
+                "type": "Box3DPhysics",
                 "properties": {
                   "type": "fixed",
                   "colliders": "cuboid"
@@ -343,8 +343,8 @@
                   "name": "prefabs/detective-oni/scenes/junkyard:office-brick"
                 }
               },
-              "crashcatPhysics": {
-                "type": "CrashcatPhysics",
+              "box3dPhysics": {
+                "type": "Box3DPhysics",
                 "properties": {
                   "type": "fixed",
                   "colliders": "cuboid"
@@ -384,8 +384,8 @@
                   "name": "prefabs/detective-oni/scenes/junkyard:office-brick"
                 }
               },
-              "crashcatPhysics": {
-                "type": "CrashcatPhysics",
+              "box3dPhysics": {
+                "type": "Box3DPhysics",
                 "properties": {
                   "type": "fixed",
                   "colliders": "cuboid"
@@ -425,8 +425,8 @@
                   "name": "prefabs/detective-oni/scenes/junkyard:office-brick"
                 }
               },
-              "crashcatPhysics": {
-                "type": "CrashcatPhysics",
+              "box3dPhysics": {
+                "type": "Box3DPhysics",
                 "properties": {
                   "type": "fixed",
                   "colliders": "cuboid"
@@ -466,8 +466,8 @@
                   "name": "prefabs/detective-oni/scenes/junkyard:office-brick"
                 }
               },
-              "crashcatPhysics": {
-                "type": "CrashcatPhysics",
+              "box3dPhysics": {
+                "type": "Box3DPhysics",
                 "properties": {
                   "type": "fixed",
                   "colliders": "cuboid"
@@ -507,8 +507,8 @@
                   "name": "prefabs/detective-oni/scenes/junkyard:office-brick"
                 }
               },
-              "crashcatPhysics": {
-                "type": "CrashcatPhysics",
+              "box3dPhysics": {
+                "type": "Box3DPhysics",
                 "properties": {
                   "type": "fixed",
                   "colliders": "cuboid"
@@ -548,8 +548,8 @@
                   "name": "prefabs/detective-oni/scenes/junkyard:office-brick"
                 }
               },
-              "crashcatPhysics": {
-                "type": "CrashcatPhysics",
+              "box3dPhysics": {
+                "type": "Box3DPhysics",
                 "properties": {
                   "type": "fixed",
                   "colliders": "cuboid"
@@ -589,8 +589,8 @@
                   "name": "prefabs/detective-oni/scenes/junkyard:office-brick"
                 }
               },
-              "crashcatPhysics": {
-                "type": "CrashcatPhysics",
+              "box3dPhysics": {
+                "type": "Box3DPhysics",
                 "properties": {
                   "type": "fixed",
                   "colliders": "cuboid"
@@ -630,8 +630,8 @@
                   "name": "prefabs/detective-oni/scenes/junkyard:office-brick"
                 }
               },
-              "crashcatPhysics": {
-                "type": "CrashcatPhysics",
+              "box3dPhysics": {
+                "type": "Box3DPhysics",
                 "properties": {
                   "type": "fixed",
                   "colliders": "cuboid"
@@ -1479,8 +1479,8 @@
                   "name": "prefabs/detective-oni/scenes/junkyard:fence-metal"
                 }
               },
-              "crashcatPhysics": {
-                "type": "CrashcatPhysics",
+              "box3dPhysics": {
+                "type": "Box3DPhysics",
                 "properties": {
                   "type": "fixed",
                   "colliders": "cylinder"
@@ -1521,8 +1521,8 @@
                   "name": "prefabs/detective-oni/scenes/junkyard:fence-metal"
                 }
               },
-              "crashcatPhysics": {
-                "type": "CrashcatPhysics",
+              "box3dPhysics": {
+                "type": "Box3DPhysics",
                 "properties": {
                   "type": "fixed",
                   "colliders": "cylinder"
@@ -1563,8 +1563,8 @@
                   "name": "prefabs/detective-oni/scenes/junkyard:fence-metal"
                 }
               },
-              "crashcatPhysics": {
-                "type": "CrashcatPhysics",
+              "box3dPhysics": {
+                "type": "Box3DPhysics",
                 "properties": {
                   "type": "fixed",
                   "colliders": "cylinder"
@@ -1605,8 +1605,8 @@
                   "name": "prefabs/detective-oni/scenes/junkyard:fence-metal"
                 }
               },
-              "crashcatPhysics": {
-                "type": "CrashcatPhysics",
+              "box3dPhysics": {
+                "type": "Box3DPhysics",
                 "properties": {
                   "type": "fixed",
                   "colliders": "cylinder"
@@ -1647,8 +1647,8 @@
                   "name": "prefabs/detective-oni/scenes/junkyard:fence-metal"
                 }
               },
-              "crashcatPhysics": {
-                "type": "CrashcatPhysics",
+              "box3dPhysics": {
+                "type": "Box3DPhysics",
                 "properties": {
                   "type": "fixed",
                   "colliders": "cylinder"
@@ -1689,8 +1689,8 @@
                   "name": "prefabs/detective-oni/scenes/junkyard:fence-metal"
                 }
               },
-              "crashcatPhysics": {
-                "type": "CrashcatPhysics",
+              "box3dPhysics": {
+                "type": "Box3DPhysics",
                 "properties": {
                   "type": "fixed",
                   "colliders": "cylinder"
@@ -1731,8 +1731,8 @@
                   "name": "prefabs/detective-oni/scenes/junkyard:fence-metal"
                 }
               },
-              "crashcatPhysics": {
-                "type": "CrashcatPhysics",
+              "box3dPhysics": {
+                "type": "Box3DPhysics",
                 "properties": {
                   "type": "fixed",
                   "colliders": "cylinder"
@@ -1773,8 +1773,8 @@
                   "name": "prefabs/detective-oni/scenes/junkyard:fence-metal"
                 }
               },
-              "crashcatPhysics": {
-                "type": "CrashcatPhysics",
+              "box3dPhysics": {
+                "type": "Box3DPhysics",
                 "properties": {
                   "type": "fixed",
                   "colliders": "cylinder"
@@ -1815,8 +1815,8 @@
                   "name": "prefabs/detective-oni/scenes/junkyard:fence-metal"
                 }
               },
-              "crashcatPhysics": {
-                "type": "CrashcatPhysics",
+              "box3dPhysics": {
+                "type": "Box3DPhysics",
                 "properties": {
                   "type": "fixed",
                   "colliders": "cylinder"
@@ -1857,8 +1857,8 @@
                   "name": "prefabs/detective-oni/scenes/junkyard:fence-metal"
                 }
               },
-              "crashcatPhysics": {
-                "type": "CrashcatPhysics",
+              "box3dPhysics": {
+                "type": "Box3DPhysics",
                 "properties": {
                   "type": "fixed",
                   "colliders": "cylinder"
@@ -1899,8 +1899,8 @@
                   "name": "prefabs/detective-oni/scenes/junkyard:fence-metal"
                 }
               },
-              "crashcatPhysics": {
-                "type": "CrashcatPhysics",
+              "box3dPhysics": {
+                "type": "Box3DPhysics",
                 "properties": {
                   "type": "fixed",
                   "colliders": "cylinder"
@@ -2008,8 +2008,8 @@
                   "name": "prefabs/detective-oni/scenes/junkyard:invisible"
                 }
               },
-              "crashcatPhysics": {
-                "type": "CrashcatPhysics",
+              "box3dPhysics": {
+                "type": "Box3DPhysics",
                 "properties": {
                   "type": "fixed",
                   "colliders": "cuboid"
@@ -2799,8 +2799,8 @@
                   "name": "prefabs/detective-oni/scenes/junkyard:invisible"
                 }
               },
-              "crashcatPhysics": {
-                "type": "CrashcatPhysics",
+              "box3dPhysics": {
+                "type": "Box3DPhysics",
                 "properties": {
                   "type": "fixed",
                   "colliders": "cylinder"
@@ -3240,8 +3240,8 @@
                   "name": "prefabs/detective-oni/scenes/junkyard:junk"
                 }
               },
-              "crashcatPhysics": {
-                "type": "CrashcatPhysics",
+              "box3dPhysics": {
+                "type": "Box3DPhysics",
                 "properties": {
                   "type": "fixed",
                   "colliders": "cuboid"

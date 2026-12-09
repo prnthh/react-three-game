@@ -41,7 +41,7 @@
             }
           },
           "physics": {
-            "type": "CrashcatPhysics",
+            "type": "Box3DPhysics",
             "properties": {
               "type": "fixed",
               "colliders": "cuboid",
@@ -82,7 +82,7 @@
             }
           },
           "physics": {
-            "type": "CrashcatPhysics",
+            "type": "Box3DPhysics",
             "properties": {
               "type": "fixed",
               "colliders": "cuboid",
@@ -123,7 +123,7 @@
             }
           },
           "physics": {
-            "type": "CrashcatPhysics",
+            "type": "Box3DPhysics",
             "properties": {
               "type": "fixed",
               "colliders": "cuboid",
@@ -168,7 +168,7 @@
             }
           },
           "physics": {
-            "type": "CrashcatPhysics",
+            "type": "Box3DPhysics",
             "properties": {
               "type": "fixed",
               "colliders": "cuboid",
@@ -209,7 +209,7 @@
             }
           },
           "physics": {
-            "type": "CrashcatPhysics",
+            "type": "Box3DPhysics",
             "properties": {
               "type": "fixed",
               "colliders": "cuboid",
@@ -250,7 +250,7 @@
             }
           },
           "physics": {
-            "type": "CrashcatPhysics",
+            "type": "Box3DPhysics",
             "properties": {
               "type": "fixed",
               "colliders": "cuboid",
@@ -291,7 +291,7 @@
             }
           },
           "physics": {
-            "type": "CrashcatPhysics",
+            "type": "Box3DPhysics",
             "properties": {
               "type": "fixed",
               "colliders": "cuboid",

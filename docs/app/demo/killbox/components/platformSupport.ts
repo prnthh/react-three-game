@@ -1,52 +1,45 @@
-import { kcc, MotionType, rigidBody, type RigidBody, type World } from "crashcat";
-import { Quaternion, Vector3 } from "three";
+import type { b3BodyId } from 'box3d.js/inline';
+import { b3, type Position } from 'react-three-game/physics';
+import { Quaternion, Vector3 } from 'three';
 
-type Character = ReturnType<typeof kcc.create>;
-
-/** Carry by the platform's actual transform, then simulate movement relative to it. */
+/** Carry by the platform's completed transform before simulating local movement. */
 export function createPlatformSupport() {
-    let body: RigidBody | null = null;
+    let body: b3BodyId | null = null;
     const position = new Vector3();
     const rotation = new Quaternion();
     const offset = new Vector3();
-    const deltaRotation = new Quaternion();
+    const nextPosition = new Vector3();
+    const nextRotation = new Quaternion();
     const displacement = new Vector3();
-    const target: [number, number, number] = [0, 0, 0];
+    const location: Position = [0, 0, 0];
+    const quaternion: [number, number, number, number] = [0, 0, 0, 1];
+    function readPose(body: b3BodyId) {
+        nextPosition.fromArray(b3.b3Body_GetPosition(location, body));
+        nextRotation.fromArray(b3.b3Body_GetRotation(quaternion, body));
+    }
     return {
         clear() { body = null; },
         get body() { return body; },
-        listener: {
-            onAdjustBodyVelocity(_character: Character, contactBody: RigidBody, linear: number[], angular: number[]) {
-                if (contactBody !== body) return;
-                // Its motion has already been applied by carry().
-                linear.fill(0);
-                angular.fill(0);
-            },
-        },
-        carry(world: World, character: Character) {
+        carry(center: Position) {
             displacement.set(0, 0, 0);
-            if (!body || rigidBody.get(world, body.id) !== body) {
+            if (!body || !b3.b3Body_IsValid(body)) {
                 body = null;
                 return displacement;
             }
-            deltaRotation.fromArray(body.quaternion).multiply(rotation.invert());
-            offset.fromArray(character.position).sub(position).applyQuaternion(deltaRotation);
-            offset.x += body.position[0];
-            offset.y += body.position[1];
-            offset.z += body.position[2];
-            displacement.set(offset.x - character.position[0], offset.y - character.position[1], offset.z - character.position[2]);
-            offset.toArray(target);
-            kcc.setPosition(world, character, target);
-            position.fromArray(body.position);
-            rotation.fromArray(body.quaternion);
+            readPose(body);
+            offset.fromArray(center).sub(position).applyQuaternion(rotation.invert()).applyQuaternion(nextRotation).add(nextPosition);
+            displacement.set(offset.x - center[0], offset.y - center[1], offset.z - center[2]);
+            offset.toArray(center);
+            position.copy(nextPosition);
+            rotation.copy(nextRotation);
             return displacement;
         },
-        capture(world: World, character: Character) {
-            const ground = kcc.isSupported(character) ? rigidBody.get(world, character.ground.bodyId) : null;
-            body = ground?.motionType === MotionType.KINEMATIC ? ground : null;
+        capture(support: b3BodyId | null) {
+            body = support && b3.b3Body_GetType(support) === b3.b3BodyType.b3_kinematicBody ? support : null;
             if (body) {
-                position.fromArray(body.position);
-                rotation.fromArray(body.quaternion);
+                readPose(body);
+                position.copy(nextPosition);
+                rotation.copy(nextRotation);
             }
         },
     };

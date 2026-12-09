@@ -2579,8 +2579,8 @@
                   "name": "prefabs/detective-oni/scenes/office:material-2"
                 }
               },
-              "crashcatPhysics": {
-                "type": "CrashcatPhysics",
+              "box3dPhysics": {
+                "type": "Box3DPhysics",
                 "properties": {}
               }
             }
@@ -2616,8 +2616,8 @@
                   "name": "prefabs/detective-oni/scenes/office:material-2"
                 }
               },
-              "crashcatPhysics": {
-                "type": "CrashcatPhysics",
+              "box3dPhysics": {
+                "type": "Box3DPhysics",
                 "properties": {}
               }
             }
@@ -2653,8 +2653,8 @@
                   "name": "prefabs/detective-oni/scenes/office:material-2"
                 }
               },
-              "crashcatPhysics": {
-                "type": "CrashcatPhysics",
+              "box3dPhysics": {
+                "type": "Box3DPhysics",
                 "properties": {}
               }
             }
@@ -2690,8 +2690,8 @@
                   "name": "prefabs/detective-oni/scenes/office:material-2"
                 }
               },
-              "crashcatPhysics": {
-                "type": "CrashcatPhysics",
+              "box3dPhysics": {
+                "type": "Box3DPhysics",
                 "properties": {}
               }
             }
@@ -2727,8 +2727,8 @@
                   "name": "prefabs/detective-oni/scenes/office:material-2"
                 }
               },
-              "crashcatPhysics": {
-                "type": "CrashcatPhysics",
+              "box3dPhysics": {
+                "type": "Box3DPhysics",
                 "properties": {}
               }
             }
@@ -2767,8 +2767,8 @@
                   "name": "prefabs/detective-oni/scenes/office:material-3"
                 }
               },
-              "crashcatPhysics": {
-                "type": "CrashcatPhysics",
+              "box3dPhysics": {
+                "type": "Box3DPhysics",
                 "properties": {}
               }
             }
@@ -2804,8 +2804,8 @@
                   "name": "prefabs/detective-oni/scenes/office:material-3"
                 }
               },
-              "crashcatPhysics": {
-                "type": "CrashcatPhysics",
+              "box3dPhysics": {
+                "type": "Box3DPhysics",
                 "properties": {}
               }
             }
@@ -2841,8 +2841,8 @@
                   "name": "prefabs/detective-oni/scenes/office:material-3"
                 }
               },
-              "crashcatPhysics": {
-                "type": "CrashcatPhysics",
+              "box3dPhysics": {
+                "type": "Box3DPhysics",
                 "properties": {}
               }
             }
@@ -2881,8 +2881,8 @@
                   "name": "prefabs/detective-oni/scenes/office:material-4"
                 }
               },
-              "crashcatPhysics": {
-                "type": "CrashcatPhysics",
+              "box3dPhysics": {
+                "type": "Box3DPhysics",
                 "properties": {}
               }
             }
@@ -2918,8 +2918,8 @@
                   "name": "prefabs/detective-oni/scenes/office:material-4"
                 }
               },
-              "crashcatPhysics": {
-                "type": "CrashcatPhysics",
+              "box3dPhysics": {
+                "type": "Box3DPhysics",
                 "properties": {}
               }
             }
@@ -2955,8 +2955,8 @@
                   "name": "prefabs/detective-oni/scenes/office:material-4"
                 }
               },
-              "crashcatPhysics": {
-                "type": "CrashcatPhysics",
+              "box3dPhysics": {
+                "type": "Box3DPhysics",
                 "properties": {}
               }
             }
@@ -4545,8 +4545,8 @@
                   "name": "prefabs/detective-oni/scenes/office:material-5"
                 }
               },
-              "crashcatPhysics": {
-                "type": "CrashcatPhysics",
+              "box3dPhysics": {
+                "type": "Box3DPhysics",
                 "properties": {}
               }
             }
@@ -4613,8 +4613,8 @@
                   "name": "prefabs/detective-oni/scenes/office:material-5"
                 }
               },
-              "crashcatPhysics": {
-                "type": "CrashcatPhysics",
+              "box3dPhysics": {
+                "type": "Box3DPhysics",
                 "properties": {}
               }
             }
@@ -4649,8 +4649,8 @@
                   "name": "prefabs/detective-oni/scenes/office:material-5"
                 }
               },
-              "crashcatPhysics": {
-                "type": "CrashcatPhysics",
+              "box3dPhysics": {
+                "type": "Box3DPhysics",
                 "properties": {}
               }
             }
@@ -5746,8 +5746,8 @@
                   "name": "prefabs/detective-oni/scenes/office:material-10"
                 }
               },
-              "crashcatPhysics": {
-                "type": "CrashcatPhysics",
+              "box3dPhysics": {
+                "type": "Box3DPhysics",
                 "properties": {}
               }
             }
@@ -6239,8 +6239,8 @@
                   "name": "prefabs/detective-oni/scenes/office:material-27"
                 }
               },
-              "crashcatPhysics": {
-                "type": "CrashcatPhysics",
+              "box3dPhysics": {
+                "type": "Box3DPhysics",
                 "properties": {}
               }
             }
@@ -6568,8 +6568,8 @@
                   "name": "prefabs/detective-oni/scenes/office:material-12"
                 }
               },
-              "crashcatPhysics": {
-                "type": "CrashcatPhysics",
+              "box3dPhysics": {
+                "type": "Box3DPhysics",
                 "properties": {}
               }
             }

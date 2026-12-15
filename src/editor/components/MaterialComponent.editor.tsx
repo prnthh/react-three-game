@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useCallback, useMemo, useState } from 'react';
 import type { ComponentEditorProps } from '../../core/ComponentRegistry.js';
 import { FieldRenderer, Label, NumberInput } from '../ui/Input.js';
 import type { FieldDefinition } from '../ui/Input.js';
@@ -9,6 +9,7 @@ import { collectSceneMaterials, ensureMaterialReference } from './materialPicker
 import { base, colors } from '../ui/styles.js';
 import type { MaterialComponentProperties, PrefabMaterial } from '../../core/types.js';
 import { TexturePicker } from '../assets/AssetBrowser.js';
+import { useRegisteredTexture } from "../../runtime/assets/AssetRuntime.js";
 import { withBasePath } from "../../runtime/assets/assetPaths.js";
 
 function Vector2Editor({
@@ -57,6 +58,17 @@ function Vector2Editor({
 function MaterialPreview({ material, basePath }: { material: PrefabMaterial; basePath: string }) {
     const materialType = material.materialType ?? 'standard';
     const texturePath = material.texture ? withBasePath(basePath, material.texture) : null;
+    const localTexture = useRegisteredTexture(texturePath);
+    const image = localTexture?.image;
+    const drawPreview = useCallback((canvas: HTMLCanvasElement | null) => {
+        if (!canvas) return;
+        const ctx = canvas.getContext('2d');
+        ctx?.clearRect(0, 0, canvas.width, canvas.height);
+        if (!(image instanceof HTMLImageElement || image instanceof ImageBitmap || image instanceof HTMLCanvasElement)) return;
+        const size = Math.min(image.width, image.height);
+        ctx?.drawImage(image, (image.width - size) / 2, (image.height - size) / 2, size, size,
+            0, 0, canvas.width, canvas.height);
+    }, [image]);
     const opacity = material.transparent ? material.opacity ?? 1 : 1;
 
     return (
@@ -80,7 +92,7 @@ function MaterialPreview({ material, basePath }: { material: PrefabMaterial; bas
                 overflow: 'hidden',
                 borderRadius: materialType === 'sprite' ? 2 : '50%',
                 backgroundColor: material.color ?? '#ffffff',
-                backgroundImage: texturePath ? 'url(' + JSON.stringify(texturePath) + ')' : undefined,
+                backgroundImage: texturePath && !localTexture ? 'url(' + JSON.stringify(texturePath) + ')' : undefined,
                 backgroundPosition: 'center',
                 backgroundSize: 'cover',
                 backgroundBlendMode: 'multiply',
@@ -89,6 +101,9 @@ function MaterialPreview({ material, basePath }: { material: PrefabMaterial; bas
                     : 'inset 0 0 0 1px rgba(0,0,0,0.18)',
                 opacity,
             }}>
+                {localTexture && (
+                    <canvas ref={drawPreview} width={160} height={160} style={{ width: '100%', height: '100%', mixBlendMode: 'multiply' }} />
+                )}
                 {materialType === 'standard' && (
                     <div style={{
                         position: 'absolute',

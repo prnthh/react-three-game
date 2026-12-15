@@ -1,119 +1,32 @@
-# Lighting
+# Light a scene
 
-Use built-in `DirectionalLight`, `PointLight`, `SpotLight`, `HemisphereLight`, and `Environment` components in scene JSON. Their schemas provide editor controls.
+For a first scene, add `AmbientLight` or `HemisphereLight` for fill and a `DirectionalLight` for sunlight. Put each light on its own node so its `Transform` can be edited independently.
+
+## Sky and reflections
+
+Add this node to the [starter](../README.md) root's `children`.
+
+```json
+{
+  "id": "environment",
+  "components": {
+    "env": { "type": "Environment", "properties": { "intensity": 0.6, "background": true } }
+  },
+  "children": [{
+    "id": "sky",
+    "components": { "sky": { "type": "Sky", "properties": { "sunPosition": [5, 8, 2] } } }
+  }]
+}
+```
+
+Edit `env.intensity` through the component's properties for reflections and lighting. Use `backgroundIntensity` for the visible background. Keep the same node IDs and keys. Changing `resolution` replaces the capture texture. Set `frames: 0` only for continuous capture.
 
 ## Image environment
 
-To use an image for lighting and reflections, put a textured sphere **inside** an
-`Environment` node. Use a `basic` material with `BackSide` so the capture camera
-sees the image’s unlit colors from inside the sphere.
-Any supported image texture works; an equirectangular panorama wraps naturally,
-while an ordinary photo stretches around the sphere.
+Replace the sky child with a sphere using `Geometry` and a `Material` with `materialType: "basic"`, `side: "BackSide"` and `texture` set to your image path.
 
-In an editor, add an environment and its image sphere:
+## Shadows and effects
 
-```js
-const scene = window.scene;
-await scene.setMode({ mode: 'edit' });
-const { rootId, revision } = scene.info();
-scene.batch({ expectedRevision: revision, commands: [
-  { op: 'add', parentId: rootId, node: {
-    id: 'sky', name: 'Sky environment',
-    components: {
-      environment: { type: 'Environment', properties: {
-        intensity: 0.55, background: true,
-        backgroundIntensity: 0.75, backgroundBlurriness: 0.1,
-      } },
-    },
-    children: [{
-      id: 'sky-sphere', name: 'Sky sphere',
-      components: {
-        geometry: { type: 'Geometry', properties: { geometryType: 'sphere' } },
-        material: { type: 'Material', properties: {
-          name: 'sky-image', materialType: 'basic', side: 'BackSide',
-          texture: '/textures/skybox/skybox3.jpg', // Replace with your image URL.
-        } },
-      },
-    }],
-  } },
-] });
-```
+Enable `shadows` on the root's `RenderSettings`, `castShadow` on the light and casting meshes, and `receiveShadow` on receivers. For directional shadows, make sure the shadow camera covers the subject.
 
-The captured map lights standard/physical materials, including compatible loaded
-model materials. Basic materials display their own unlit colors. `intensity` controls the
-environment lighting. `backgroundIntensity` and `backgroundBlurriness` affect
-only the visible sky; material roughness controls reflection blur. Set
-`background: false` to use the capture for lighting and reflections alone.
-
-`Environment` defaults to `frames: 1`: one capture after its child content changes.
-Use `frames: 0` for continuous capture. Use a finite count for stable sky
-and reflection lighting; the main scene continues rendering every frame.
-
-## Surface response
-
-The lit `Material` type (`standard`) uses `MeshPhysicalNodeMaterial`. `roughness`
-controls reflections; `diffuseRoughness` controls r187's rough diffuse scattering
-for concrete or clay. Start around `0.7` for matte masonry and leave it at `0`
-for smooth surfaces. Transmission, thickness and IOR use the same physical material.
-These values remain editable and serialize with the prefab.
-
-For shallow relief on an opaque lit material, set `parallaxScale` and pack surface
-height into the normal map's alpha channel. White is the surface and black is
-recessed. The same UV offset drives color and normals, leaving the mesh silhouette
-and shadow geometry intact. Increase `anisotropy` to preserve texture detail viewed
-along roads and walls. It works with linear mipmap filtering.
-
-## Authored sky, probes and render settings
-
-The built-in `DiffuseLightProbe` projects authored sky/ground colors into nine
-spherical-harmonic coefficients. Its `directionality` and world-space `axis`
-approximate canyon openings with scene-wide diffuse lighting. `Environment` supplies the separate reflection capture
-from an authored `Sky` child. Both remain static until their authored inputs change.
-
-`Sky` exposes sun position, size, turbidity, Rayleigh and Mie scattering, sun
-disc visibility, cloud coverage and cloud density. Pair it with `DirectionalLight`
-for direct lighting and shadows.
-`RenderSettings` on the scene root supplies optional tone mapping, exposure,
-output color space and shadow overrides in Edit and Play. Unspecified fields keep
-the renderer defaults for those fields. Removing an override restores the previous value.
-On a continuously rendered canvas, `RenderSettings.fpsCap` defaults to 60. Set a
-positive frame rate to override it, or pass `fpsCap: undefined` in JavaScript
-(`"fpsCap": null` in saved JSON) to run at the host's frame rate. XR sessions
-follow headset timing.
-
-A separate root `PostProcessing` component enables ambient occlusion, bloom and sun shafts.
-Edit mode skips this pipeline. Press Play to preview the authored effects as they appear in the viewer.
-Scene captures follow the active mode.
-
-The core scene runtime enables clustered lighting whenever the host uses
-Three’s default lighting system. Streaming ordinary unshadowed point and spot
-lights updates GPU light data without rebuilding shaders for visible meshes.
-Directional lights, shadow casters, projected spotlights and lights with custom
-color nodes use Three’s per-light shader path. Adding or removing one can trigger
-compilation. Keep a shared sun or shadow caster resident across chunk boundaries. Sibling prefab roots share the renderer’s lighting backend.
-Hosts can supply their own lighting system when creating a renderer.
-
-These settings are part of the scene document, so a viewer and editor can use
-the same authored appearance. For mesh batch cells and static-prefab residency, see [ChunkSettings](PREFABS.md#automatically-stream-static-scenery).
-
-## Shadows
-
-Enable renderer shadows with `RenderSettings.shadows: true` on the document
-root, or through the host canvas. Also enable `castShadow` on the light and
-casters, and `receiveShadow` on receiving meshes. Use one primary shadow caster
-first; add more only when the scene needs them.
-
-Keep `shadowAutoUpdate: true` for moving lights or casters. For static scenes,
-set it to `false` and refresh the Three light after changing geometry or lighting:
-
-```tsx
-// lightRef is a ref to your Three.js light.
-lightRef.current.shadow.needsUpdate = true;
-invalidate(); // useThree(state => state.invalidate), for demand-rendered canvases
-```
-
-This refreshes Three's native shadow map.
-
-For moving outdoor views, set `DirectionalLight.shadowCascades` to 2 or 3 and choose `shadowDistance`. Cascades follow the camera and update every frame. `shadowCascades: 1` uses an ordinary shadow map.
-
-Custom R3F scenes can use `CascadedDirectionalLight` with `cascades`, `maxFar`, and ordinary light props. Keep the light and its target in the same coordinate space.
+Use `Fog` for distance haze and root `PostProcessing` for effects. Inspect the available settings with `npx rtg components DirectionalLight RenderSettings PostProcessing Fog`.

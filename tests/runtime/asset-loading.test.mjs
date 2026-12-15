@@ -8,7 +8,7 @@ import { assetLoaders, defaultAssetCache, createAssetCache } from '../../src/run
 import { preparePrefab } from '../../src/runtime/prefabs/preparePrefab.ts';
 import { loadModel, loadTexture, loadSound, parseModelFromFile, parseTextureFromFile, parseSoundFromFile } from '../../src/runtime/assets/assetLoaders.ts';
 import { Group, Texture, TextureLoader, SRGBColorSpace } from 'three';
-import { loadFiles } from '../../src/editor/assets/DragDropLoader.tsx';
+import { loadDroppedAssets, loadFiles } from '../../src/editor/assets/loadFiles.ts';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { FBXLoader } from 'three/examples/jsm/loaders/FBXLoader.js';
 
@@ -146,7 +146,7 @@ describe('Prefab preparation', () => {
         assert.equal(prepared, document);
         assert.deepEqual(requests, [['model', '/app/shared'], ['texture', '/app/shared'], ['sound', '/app/shared']]);
         requests.length = 0;
-        await preparePrefab(runtime, document, { basePath: '/app', deferMaterialTextures: () => true });
+        await preparePrefab(runtime, document, { basePath: '/app', deferMaterialTextures: true });
         assert.deepEqual(requests, [['model', '/app/shared'], ['sound', '/app/shared']], 'custom material dependencies can include non-texture assets');
     });
 
@@ -249,6 +249,7 @@ test('nested prefab references load JSON and render independent placements', asy
     t.after(() => host.dispose());
     const a = host.scene.getObjectByName('a').getObjectByName('Loaded asset');
     const b = host.scene.getObjectByName('b').getObjectByName('Loaded asset');
+    assert.equal(a.parent, host.scene.getObjectByName('a'));
     assert.ok(a.getObjectByName('Loaded child'));
     assert.ok(b.getObjectByName('Loaded child'));
     assert.notEqual(a, b);
@@ -426,6 +427,24 @@ test('texture loads preserve color space and release file URLs on success and fa
     await assert.rejects(loadTexture('/texture.unsupported'), /Unsupported file format/);
 });
 
+test('drops read URL data during the event and prefer a local file with the same name', async t => {
+    const url = 'https://example.com/other.glb';
+    const file = new File(['local'], 'tree.glb');
+    t.mock.method(globalThis, 'fetch', async () => new Response('remote'));
+    t.mock.method(GLTFLoader.prototype, 'parseAsync', async () => ({ scene: new Group(), animations: [] }));
+    const loaded = [];
+    let readable = true;
+    const drop = loadDroppedAssets({
+        files: [file], items: [],
+        getData: type => readable && type === 'text/uri-list' ? `https://example.com/tree.glb\n${url}` : '',
+    }, { onModelLoaded: (_, path, source) => loaded.push([path, source]) });
+    readable = false;
+    await drop;
+    assert.deepEqual(fetch.mock.calls.map(call => call.arguments[0]), [url]);
+    assert.deepEqual(loaded.map(([path]) => path), [url, file.name]);
+    assert.equal(loaded[1][1], file);
+});
+
 test('file drops report load failures once, including awaited start callbacks', async t => {
     const error = new Error('file failed');
     t.mock.method(URL, 'createObjectURL', () => 'blob:failed-texture');
@@ -473,4 +492,21 @@ test('placements reuse dependency discovery while loading and registry changes s
     await preparePrefab(runtime, document, { basePath: '/one' });
     assert.equal(scans, 2);
     assert.deepEqual(loads, ['/one/a.png', '/two/a.png', '/one/b.png']);
+});
+
+test('preparation follows the first named declaration and loads anonymous textures independently', async () => {
+    const { default: Material } = await import('../../src/runtime/components/MaterialComponent.tsx');
+    const material = (id, properties) => ({ id, components: { paint: { type: 'Material', properties } } });
+    const doc = normalizePrefab({ root: { id: 'world', children: [
+        material('ref', { name: 'wall' }),
+        material('10', { name: 'wall', texture: '/wall.png', normalMapTexture: '/normal.png' }),
+        material('2', { name: 'wall', texture: '/unused.png' }),
+        material('inline', { texture: '/inline.png' }),
+    ] } });
+    const paths = [];
+    const runtime = { getComponent: () => Material, loadTexture: async path => paths.push(path) };
+    await preparePrefab(runtime, doc, { deferMaterialTextures: true });
+    assert.deepEqual(paths, []);
+    await preparePrefab(runtime, doc);
+    assert.deepEqual(paths.sort(), ['/inline.png', '/normal.png', '/wall.png']);
 });

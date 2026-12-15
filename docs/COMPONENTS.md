@@ -1,218 +1,45 @@
-# Components and host integration
+# Add a component
 
-Use registered components for editable behavior and rendering. The
-[Rotator walkthrough](../README.md#4-add-behavior) introduces registration; this
-guide covers composition, live handles, host state and animation. See
-[editor extensions](editor-systems.md) for inspectors and authoring tools.
+Run `npx rtg components` to list built-ins. In a running editor, `window.scene.components()` also includes the app's registered types.
 
-## Change a component
+## Rotate a node
 
-Copy [Rotator](app/demo/customcomponent/components/RotatorComponent.tsx) for a behavior, or
-[Model](../src/runtime/components/ModelComponent.tsx) for an object view. Geometry and BufferGeometry render their own mesh, with rendering flags on the geometry component.
-Register it as in the [custom component demo](app/demo/customcomponent/page.tsx).
-
-Put editable fields and defaults in the definition; views receive resolved
-properties. Use `slot: 'leaf'` for a View that renders alongside the other components and child nodes. Wrapper Views return `children` where their contents belong.
-
-Use React effects and R3F frames for behavior. `useComponentActive(enabled)`
-combines Play mode with enabled/preparation state; gate effects and frame work
-with its result. Visual previews may remain mounted in Edit. Effects must return
-cleanup and support React effect replay. Runtime script fields use the same
-effect and frame lifecycle inside their View.
-
-### Rendering composition
-
-`category` groups the editor picker. `slot` chooses the object, geometry or
-material composition role. The renderer orders wrappers, objects, geometry, then
-materials inside the node's transform group; each view supplies its own R3F
-objects and attachments. Geometry views compose their mesh and geometry;
-material views attach inside them.
-
-Portal components such as BoneAttachment use an ordinary view on a parent node;
-child nodes own bone-local transforms. The model owns the target bone resource.
-
-### Ownership and coexistence
-
-`exclusive` names a node-level ownership constraint, independently of rendering
-role. For example, use `exclusive: 'material'` for a material that competes with
-built-in materials. Use constraints for competing transform, geometry/material
-attachment or bone-parent ownership. Data and ordinary behaviors may coexist.
-
-Runtime handle lookup returns the first live registration for a node and type.
-Multiple SkinnedMesh or Terrain instances may coexist; node-keyed queries expose
-the first match. Cleanup removes only its own registration and exposes the next
-match. Use separate nodes for individually addressable runtime handles.
-
-Author one active Environment and Fog configuration for the scene.
-
-### Inspector fields
-
-Ordinary fields use the generated inspector. Keep custom controls in editor-only
-`.editor.tsx` modules. Share mesh property definitions and editor helpers; the
-built-in mesh components use a collapsed `Mesh options` section.
-
-A data component supplies a definition and properties. A visual component also
-supplies a `View`. For a custom visual helper, use an ordinary view:
-
-```tsx
-import { registerComponent, useNode,
-  type ComponentViewProps } from 'react-three-game/viewer';
-
-function GuideView({ properties }: ComponentViewProps<{ radius: number }>) {
-  const editMode = useNode(node => node.editMode);
-  const isSelected = useNode(node => node.isSelected);
-  return <>
-    {editMode && <mesh>
-      <sphereGeometry args={[properties.radius, 12, 8]} />
-      <meshBasicMaterial wireframe color={isSelected ? 'cyan' : 'gray'} />
-    </mesh>}
-  </>;
-}
-registerComponent({
-  name: 'Guide', slot: 'leaf',
-  properties: { radius: { default: 1, min: 0.01, description: 'Local radius in scene units.' } },
-  View: GuideView,
-});
-```
-
-The view inherits the node's transform; changing its settings supplies new
-`properties` automatically. Ordinary descendant meshes participate in editor
-picking. Leaf Views render alongside the node’s other contents.
-Import the registration module before loading its prefab in both editor and viewer.
-The same property definitions generate inspector fields and window API
-`scene.components()` output. Use `registerComponentEditor` from `/editor`
-when the generated inspector needs custom UI. Agents discover the property schemas.
-
-For a separate tool watching another node, subscribe to just the data it needs:
-
-```tsx
-import { usePrefabStore } from 'react-three-game/viewer';
-
-function NodeLabel({ id }: { id: string }) {
-  const name = usePrefabStore(state => state.nodesById[id]?.name);
-  return <span>{name ?? id}</span>;
-}
-```
-
-Mount this under the document's `PrefabStoreProvider` (provided by the editor).
-`usePrefabDocument().get(id)` provides an immediate read. For reactive integration,
-`usePrefabStoreApi()` exposes selector-based `subscribe`; return its unsubscribe
-function from your effect. These subscriptions observe authored edits.
-
-For runtime integration, define a token with `createNodeComponentType<T>()` and
-publish your own value with `useRegisterNodeComponent(token, value)`. Other code
-can use `useGameObject(id).getComponent(token)` for one node or
-`useSceneComponents(token)` for a reactive list. Keep the value stable with
-`useMemo` unless its data changes. Handles expose the live methods your game needs. The window API edits the
-registered component's serializable authored properties.
-
-Follow [ComponentRegistry](../src/core/ComponentRegistry.ts) →
-[nodePlan](../src/runtime/prefabs/nodePlan.ts) →
-[PrefabNode](../src/runtime/prefabs/PrefabNode.tsx).
-
-`PrefabRoot` establishes a document instance and renders its root node. Shared
-services live in `SceneRuntime`; loading and compilation live in `PrefabInstance`.
-Within each node, read the document, compose its Views and children, then render
-the transform group. The group has a separate subscription boundary so mode and
-selection updates stay within that boundary.
-
-The editor's `EditorSelection` wrapper owns picking and selection policy:
-click cycling, drag rejection, locked-node fallback and nested-prefab picking. Runtime rendering only reads host-supplied
-selection state and forwards batched instance clicks. For a custom editor, wrap
-`PrefabRoot` with `EditorSelection` from `/editor`; supply its document `store`,
-`selectedId`, `enabled` and `onSelect` callback.
-
-## Connect a host system
+Register the definition before rendering the prefab in both your viewer and editor.
 
 ```tsx
 import { useFrame } from '@react-three/fiber';
-import { useGameObject, useScene } from 'react-three-game/viewer';
+import { registerComponent, useComponentActive, useGameObject, type Component } from 'react-three-game/viewer';
 
-// Mount <PlayerView player={hostPlayer} /> as a child of PrefabRoot.
-function PlayerView({ player }: { player: { position: [number, number, number] } }) {
-  const object = useGameObject('player'); // Local authored node ID.
-  const scene = useScene();
-  useFrame(() => {
-    if (scene.mode === 'edit') return;
-    object.transform?.position.set(...player.position);
-  });
-  return null;
-}
+const Spin: Component<{ speed: number }> = {
+  name: 'Spin',
+  properties: { speed: { default: 1, step: 0.1 } },
+  View({ properties, enabled, children }) {
+    const owner = useGameObject();
+    const active = useComponentActive(enabled);
+    useFrame((_, delta) => {
+      const object = owner.transform;
+      if (active && object) object.rotation.y += properties.speed * delta;
+    });
+    return <>{children}</>;
+  },
+};
+
+registerComponent(Spin);
 ```
 
-The host advances `player`; this view projects its position onto Three.js.
-`useFrame` projects the latest host state on each rendered frame. Keep simulation
-timing and state resets in the host; save authored changes through document edits.
+Add `"spin": { "type": "Spin", "properties": { "speed": 2 } }` to the cube's `components` in the [starter](../README.md). Play rotates it at two radians per second. Returning `children` keeps the mesh and descendants visible.
 
-Follow [gameObject](../src/runtime/scene/gameObject.ts) for stable node handles,
-[SceneContext](../src/runtime/scene/SceneContext.tsx) for typed capabilities,
-and [GameEvents](../src/runtime/scene/GameEvents.ts) for synchronous notifications.
-`useGameEvent(name, handler)` keeps its subscription while the event name is
-unchanged and calls the latest committed handler.
+## Connect a host system
 
-The `react-three-game/physics` entry exposes the Box3D bindings, capsule mover,
-and prefab collider compiler. See the demo runtime for an example of stepping a
-Box3D world and syncing body poses to Three.js. [Box3D demo runtime](app/demo/components/box3d/Box3DRuntime.tsx) · [Rigid body component](app/demo/components/box3d/Box3DPhysicsComponent.tsx)
-
-## Control model animation
-
-`SkinnedMesh` clones the loaded model’s skeletons and creates one Three.js
-animation mixer per model instance. Its runtime handle exposes that mixer and its actions. In a component, get the node with `useGameObject()`; in an event handler,
-after the model has loaded:
-
-```ts
-import { LoopOnce } from 'three';
-import { SKINNED_MESH_COMPONENT } from 'react-three-game/viewer';
-
-const model = object.getComponent(SKINNED_MESH_COMPONENT);
-const action = model?.getAction('Jump'); // Case-insensitive; null if missing.
-if (model && action) {
-  model.stop();
-  action.reset().setLoop(LoopOnce, 1);
-  action.clampWhenFinished = true;
-  action.play();
-}
-```
-
-For custom playback, author `animationState: ""` and let your controller choose
-actions. Leave `autoUpdate` on for normal playback; set it to `false` if your game
-calls `model.update(delta)` once per tick. Use the mixer's events for completion,
-removing listeners on cleanup. `animationState` tracks the built-in state selector.
-The model manages mixer lifetime; controllers choose and play live actions.
-
-Use R3F’s `useThree` for renderer, camera and scene access, and `useGameEvents`
-for the event bus. Runtime scripts receive `context.three` and `context.events`.
-
-## Runtime scripts
-
-`RuntimeComponent` (`type: "Runtime"`) compiles its `setup` and `update` strings
-inside its own View. It uses React `useEffect` for setup/cleanup and R3F `useFrame`
-for updates, just like other behavior Views. Runtime runs while enabled in Play, after preparation.
-Code edits restart setup with fresh state; data edits keep it running.
-
-Scripts read the current R3F store through `context.three` and resolve local
-objects with `prefab.getObject(id)`. Return cleanup from setup or register it with
-`context.onCleanup(fn)`. See the
-[Runtime usage example](public/editor-scene-for-agents.md#add-scripted-behavior).
-
-
-## Model collision authoring
-
-Core model decomposition recognizes `_col` / `-col` (visible triangle mesh),
-`_colonly` / `-colonly` (collision only), and their `convcol` / `convcolonly`
-variants (one convex hull per marked mesh). Blender duplicate suffixes such as
-`.001` are accepted. Concave convex-proxy assemblies should use multiple marked
-meshes, with one authored proxy per convex part.
-
-The importer emits engine-neutral `MeshCollider` data with local vertices and
-indices, preserving the node hierarchy and transforms. `collisionNames: false`
-opts out. The editor recognizes these markers on file import and decomposition.
-`Model` displays the render meshes. Import or bake collider components into the
-scene document for physics in both the client and headless server. Host adapters compile effective transforms
-and choose native triangle meshes or convex hulls; they own physics lifetime.
+- Inside the prefab, `useGameObject(id).transform` reads a live Three object. It can be null before mount or after removal.
+- Use `useGameEvents().emit(name, payload)` and `useGameEvent(name, handler)` for notifications.
+- For a callable API, create a type with `createNodeComponentType`, publish a handle with `useRegisterNodeComponent`, and query it with `useSceneComponents`.
+- See the [Rotator example](app/demo/customcomponent/components/RotatorComponent.tsx) and [editor extensions](editor-systems.md).
 
 ## Surface mapping and decals
 
-`UVMapping` is a built-in Geometry modifier: `unitsPerTile` sets a consistent local texture density across box faces, including the node's own authored scale. Material `repeat: true` enables wrapping; `repeatCount` and `offset` remain available for extra tiling and alignment. Texture density is computed in node-local space.
+Add `UVMapping` alongside `Geometry` and enable `repeat` on its material. For a projected image, add a child with `Decal` to a static, uninstanced mesh. Inspect fields with `npx rtg components UVMapping Decal`.
 
-`Decal` uses Three.js `DecalGeometry`: add a decal node as a child of its target Geometry or static Model node. Transform places/rotates the projector relative to that parent; `size` is [width, height, depth]. Geometry is clipped to the parent's own mesh surfaces, including compound models, and ignores separate child nodes. Keep projection depth shallow to target the intended face of thin objects. Projected geometry rebuilds when relative transforms or source geometry change, and follows parent motion. Use static, individually rendered target meshes with CPU geometry. `depthBias`, alpha textures and `renderOrder` control decal appearance; author collision separately.
+## Model collision authoring
+
+Use `BoxCollider` or `MeshCollider` for collision. For imported assets, `importCollisionModel` recognizes `-col` (triangle mesh), `-convcol` (convex) and the hidden variants `-colonly` and `-convcolonly`. See [collision naming](../src/core/collision.ts) and [physics exports](../src/physics/index.ts).

@@ -22,5 +22,5 @@ export const meshRenderProperties: Component<MeshRenderProperties>["properties"]
 
 export const meshProperties: Component<MeshProperties>["properties"] = {
     ...meshRenderProperties,
-    instanced: { type: 'boolean', default: true, description: 'Allow automatic batching with matching geometry, material and shadow flags. Selection and click events can require separate meshes.' },
+    instanced: { type: 'boolean', default: false, description: 'Opt into batching with matching geometry, material and shadow flags. Selection and click events can require separate meshes.' },
 };

@@ -5,15 +5,14 @@ import { Group, Mesh, BoxGeometry, MeshBasicMaterial } from 'three';
 test('batch cells handle negative boundaries and stale registration cleanup', async t => {
     const { MeshInstanceRegistry } = await import('../../src/runtime/rendering/MeshInstanceRuntime.ts');
     const geometry = new BoxGeometry(), material = new MeshBasicMaterial(), root = new Group();
-    geometry.userData.prefabGeometrySignature = 'cell-boundary';
     const registry = new MeshInstanceRegistry(false, 10), disconnect = registry.connect(root);
     t.after(() => { disconnect(); geometry.dispose(); material.dispose(); });
     const meshes = [-0.01, -1, 0, 1].map(x => {
         const mesh = new Mesh(geometry, material); mesh.position.x = x; return mesh;
     });
-    const source = { id: 'replaced', mesh: meshes[0] };
+    const source = { mesh: meshes[0] };
     const old = registry.register(source), current = registry.register(source);
-    const cleanup = meshes.slice(1).map(mesh => registry.register({ id: mesh.uuid, mesh }));
+    const cleanup = meshes.slice(1).map(mesh => registry.register({ mesh }));
     old();
     registry.update();
     assert.deepEqual(root.children.map(batch => batch.count), [2, 2], 'negative and nonnegative positions occupy different cells');
@@ -23,6 +22,12 @@ test('batch cells handle negative boundaries and stale registration cleanup', as
     assert.equal(meshes[1].layers.mask, 1, 'the negative singleton returns to ordinary rendering');
     current(); cleanup.forEach(remove => remove()); registry.update();
     assert.equal(root.children.length, 0);
+    registry.register({ mesh: meshes[0] });
+    assert.equal(registry.update(), false, 'a lone source needs no migration scan');
+    registry.register({ mesh: meshes[2] });
+    assert.equal(registry.update(), true);
+    assert.equal(root.children[0].count, 2);
+    disconnect();
     assert.ok(meshes.every(mesh => mesh.layers.mask === 1));
     for (const size of [0, -1, Infinity, NaN]) assert.throws(() => new MeshInstanceRegistry(false, size));
 });
@@ -32,18 +37,18 @@ test('spatial batches split distant peers, retain oversized bounds and migrate m
     const {createRoot,extend}=await import('@react-three/fiber');
     const {InstancedMesh,Vector3}=await import('three');
     const {MeshInstanceProvider,useMeshInstanceRegistration}=await import('../../src/runtime/rendering/MeshInstanceProvider.tsx');
-    const { ChunkSettingsContext } = await import('../../src/runtime/components/ChunkSettingsComponent.tsx');
+    const { InstanceSettingsContext } = await import('../../src/runtime/components/InstanceSettingsComponent.tsx');
     extend({Group,Mesh,InstancedMesh});globalThis.IS_REACT_ACT_ENVIRONMENT=true;
     const canvas={width:100,height:100,style:{},addEventListener(){},removeEventListener(){}};
     const root=createRoot(canvas);
     await root.configure({gl:{render(){},setSize(){},setPixelRatio(){},domElement:canvas},size:{width:100,height:100,top:0,left:0},frameloop:'never'});
-    const geometry=new BoxGeometry(),material=new MeshBasicMaterial();geometry.userData.prefabGeometrySignature='spatial-test';
+    const geometry=new BoxGeometry(),material=new MeshBasicMaterial();
     const meshes=[0,1,100,101].map(x=>{const mesh=new Mesh(geometry,material);mesh.position.x=x;return mesh;});
     meshes[0].scale.x=80;
-    function Source({mesh}){useMeshInstanceRegistration(mesh.uuid,useRef(mesh),true);return h('primitive',{object:mesh});}
+    function Source({mesh}){useMeshInstanceRegistration(useRef(mesh),true);return h('primitive',{object:mesh});}
     let commits=0;
     const show = sources => h(Profiler, { id: 'batches', onRender: () => commits++ },
-        h(ChunkSettingsContext.Provider, { value: { batchCellSize: 10 } },
+        h(InstanceSettingsContext.Provider, { value: { batchCellSize: 10 } },
             h(MeshInstanceProvider, null, sources.map(mesh => h(Source, { key: mesh.uuid, mesh })))));
     let store;
     await act(async () => { store = root.render(show([])); });
@@ -78,7 +83,6 @@ test('imperative batches retain GPU identity, edit picking, and ownership across
     const scene = new Group(), container = new Group(); scene.add(container);
     container.position.x = 5;
     const geometry = new BoxGeometry(), material = new MeshBasicMaterial();
-    geometry.userData.prefabGeometrySignature = 'retained';
     let sourceDisposals = 0;
     geometry.addEventListener('dispose',()=>sourceDisposals++);
     material.addEventListener('dispose',()=>sourceDisposals++);
@@ -86,7 +90,7 @@ test('imperative batches retain GPU identity, edit picking, and ownership across
     const disconnect = registry.connect(container);
     const clicks = [];
     const meshes = [0,1,2,3,100,101].map(x=>{const mesh=new Mesh(geometry,material);mesh.position.x=x;scene.add(mesh);return mesh;});
-    const register = mesh => registry.register({id:mesh.uuid,mesh,onClick:()=>clicks.push(mesh)});
+    const register = mesh => registry.register({mesh,onClick:()=>clicks.push(mesh)});
     const cleanup = [0,1,2,4,5].map(i=>register(meshes[i]));
     registry.update();
     const [near,far] = container.children;
@@ -102,7 +106,10 @@ test('imperative batches retain GPU identity, edit picking, and ownership across
     meshes[0].scale.x=-1; registry.update();
     assert.equal(meshes[0].layers.mask,1,'reflections retain ordinary rendering');
     near.getMatrixAt(0,matrix); assert.equal(matrix.determinant(),0);
-    addFourth(); registry.update();
+    addFourth();
+    registry.handleClick({object:near,instanceId:3,delta:0});
+    assert.equal(clicks.length,1,'a released source cannot receive a stale hit before the next frame');
+    registry.update();
     assert.equal(container.children[0],near,'shrinking a batch retains its GPU allocation');
     assert.equal(near.count,3);
     let disposed=0;near.addEventListener('dispose',()=>disposed++);
@@ -116,13 +123,12 @@ test('imperative batches retain GPU identity, edit picking, and ownership across
 test('static rebatching refreshes bounds when a retained GPU slot becomes active again', async t => {
     const { MeshInstanceRegistry } = await import('../../src/runtime/rendering/MeshInstanceRuntime.ts');
     const geometry = new BoxGeometry(), material = new MeshBasicMaterial(), root = new Group();
-    geometry.userData.prefabGeometrySignature = 'static';
     const registry = new MeshInstanceRegistry(true, null), disconnect = registry.connect(root);
     t.after(() => { disconnect(); geometry.dispose(); material.dispose(); });
     const sources = [1, 2, 3, 100].map(x => {
         const mesh = new Mesh(geometry, material);
         mesh.position.x = x;
-        return { id: mesh.uuid, mesh };
+        return { mesh };
     });
     const remove = sources.map(source => registry.register(source));
     registry.update();
@@ -139,21 +145,20 @@ test('instance material variants are released when the provider disconnects', as
     const { MeshInstanceRegistry } = await import('../../src/runtime/rendering/MeshInstanceRuntime.ts');
     const { registerInstancedMaterial } = await import('../../src/runtime/rendering/materialInstancing.ts');
     const geometry = new BoxGeometry(), material = new MeshBasicMaterial(), root = new Group();
-    geometry.userData.prefabGeometrySignature='custom';
     let variants=0,disposed=0;
     registerInstancedMaterial(material,()=>{
         variants++;const variant=new MeshBasicMaterial();variant.addEventListener('dispose',()=>disposed++);return variant;
     });
     const registry=new MeshInstanceRegistry(false,24), disconnect=registry.connect(root);
     const meshes=[new Mesh(geometry,material),new Mesh(geometry,material)];
-    meshes.forEach(mesh=>registry.register({id:mesh.uuid,mesh}));registry.update();
+    meshes.forEach(mesh=>registry.register({mesh}));registry.update();
     assert.equal(variants,1);
     registry.invalidate();registry.update();assert.equal(variants,1,'unrelated invalidations reuse the shader variant');
     disconnect();assert.equal(disposed,1);assert.ok(meshes.every(mesh=>mesh.layers.mask===1));
     await Promise.resolve();geometry.dispose();material.dispose();
 });
 
-test('nested prefabs share automatic batches while capture scenes own separate batches', async t => {
+test('nested prefabs share explicit batches while capture scenes own separate batches', async t => {
     const { act, createElement: h, useRef } = await import('react');
     const { createRoot, createPortal } = await import('@react-three/fiber');
     const { Scene } = await import('three');
@@ -164,12 +169,11 @@ test('nested prefabs share automatic batches while capture scenes own separate b
     await root.configure({ gl: { render() {}, setSize() {}, setPixelRatio() {}, domElement: canvas },
         size: { width: 100, height: 100, top: 0, left: 0 }, frameloop: 'never' });
     const geometry = new BoxGeometry(), material = new MeshBasicMaterial();
-    geometry.userData.prefabGeometrySignature = 'shared-across-scenes';
     const main = [new Mesh(geometry, material), new Mesh(geometry, material)];
     const capture = [new Mesh(geometry, material), new Mesh(geometry, material)];
     t.after(async () => { await act(async () => root.unmount()); geometry.dispose(); material.dispose(); });
     function Source({ mesh }) {
-        useMeshInstanceRegistration(mesh.uuid, useRef(mesh), true);
+        useMeshInstanceRegistration(useRef(mesh), true);
         return h('primitive', { object: mesh });
     }
     let store;
@@ -189,4 +193,36 @@ test('nested prefabs share automatic batches while capture scenes own separate b
     assert.ok(main.every(mesh => mesh.parent === store.getState().scene), 'batching keeps source geometry in place for picking and colliders');
     await act(async () => root.render(null));
     assert.ok([...main, ...capture].every(mesh => mesh.layers.mask === 1));
+});
+
+test('static batches inherit placement visibility without rewriting instances', async t => {
+    const { MeshInstanceRegistry } = await import('../../src/runtime/rendering/MeshInstanceRuntime.ts');
+    const geometry = new BoxGeometry(), material = new MeshBasicMaterial();
+    const host = new Group(), root = new Group(), branch = new Group();
+    const a = new Mesh(geometry, material), b = new Mesh(geometry, material);
+    host.add(root, branch, a);
+    branch.add(b);
+    host.visible = false;
+    const registry = new MeshInstanceRegistry(true, null), disconnect = registry.connect(root);
+    t.after(() => { disconnect(); geometry.dispose(); material.dispose(); });
+    registry.register({ mesh: a });
+    registry.register({ mesh: b });
+    registry.update();
+    const [batch] = root.children;
+    const version = batch.instanceMatrix.version;
+    assert.equal(batch.instanceMatrix.getX(1), 1, 'prepare real matrices before activation');
+    for (const visible of [true, false, true]) {
+        host.visible = visible;
+        registry.update();
+        assert.equal(batch.instanceMatrix.version, version);
+    }
+    host.visible = false;
+    branch.visible = false;
+    a.position.x = 20;
+    registry.invalidate();
+    registry.update();
+    host.visible = true;
+    registry.update();
+    assert.equal(batch.instanceMatrix.getX(1), 0, 'local visibility still masks the source');
+    assert.ok(batch.boundingSphere.containsPoint(a.position));
 });

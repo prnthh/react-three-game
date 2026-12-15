@@ -4,6 +4,13 @@ import type { Prefab } from 'react-three-game/core';
 export const rotatorScene: Prefab = {
     id: 'rotator-basics', name: 'Rotator basics',
     root: { id: 'root', children: [
+        { id: 'fill', name: 'Fill light', components: {
+            light: { type: 'AmbientLight', properties: { intensity: 2 } },
+        } },
+        { id: 'key', name: 'Key light', components: {
+            transform: { type: 'Transform', properties: { position: [4, 6, 3] } },
+            light: { type: 'DirectionalLight', properties: { intensity: 2, targetOffset: [-4, -6, -3], castShadow: false } },
+        } },
         ...[
             { id: 'box', name: 'Box · Y', position: [-4, 0, 2], geometry: 'box', args: [2, 1, 1], material: 'amber', color: '#f59e0b', axis: 'y', speed: 1 },
             { id: 'torus', name: 'Torus · X', position: [0, 0, 2], geometry: 'torus', args: [0.85, 0.25, 12, 48], material: 'coral', color: '#fb7185', axis: 'x', speed: 1.8 },

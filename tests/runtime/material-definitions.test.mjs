@@ -228,3 +228,77 @@ test('evicting a placement only publishes changes to the effective material or a
     pool.unregisterDefinition(third, 'wall');
     assert.deepEqual(updates, [initial, { material, basePath: '/interior' }, null]);
 });
+
+test('numeric IDs and reordering follow JSON declaration order without remounting consumers', async t => {
+    const root = await host(t);
+    const store = document('root', [
+        box('ref', { name: 'paint' }),
+        box('20', { name: 'paint', color: '#ff0000' }),
+        box('1', { name: 'paint', color: '#0000ff' }),
+    ]);
+    let state;
+    await act(async () => { state = root.render(h(PrefabRoot, { store })); });
+    const scene = state.getState().scene;
+    const reference = mesh(scene, 'ref');
+    assert.equal(reference.material.color.getHexString(), 'ff0000');
+    await act(async () => store.getState().batch(() => store.getState().moveNode('1', '20', 'before')));
+    assert.equal(mesh(scene, 'ref'), reference);
+    assert.equal(reference.material.color.getHexString(), '0000ff');
+    assert.equal(reference.material, mesh(scene, '20').material);
+    await act(async () => store.getState().moveNode('20', '1', 'before'));
+    assert.equal(reference.material.color.getHexString(), 'ff0000');
+});
+
+test('only explicitly opted-in geometry batches, independently of child meshes and shared materials', async t => {
+    const root = await host(t);
+    const paint = { name: 'paint', color: '#ff0000' };
+    const nodes = ['a', 'b', 'c'].map(id => box(id, paint));
+    for (const node of nodes) {
+        node.components.geometry.properties = {};
+        node.children = [box(node.id + '-child', { name: 'paint' })];
+    }
+    const store = document('root', nodes);
+    let state;
+    await act(async () => { state = root.render(h(PrefabRoot, { store })); });
+    const scene = state.getState().scene;
+    const source = id => scene.getObjectByName(id).children.find(object => object.isMesh);
+    const a = source('a');
+    let frame = 0;
+    async function batches() {
+        await act(async () => state.getState().advance(++frame, false));
+        return scene.getObjectsByProperty('isInstancedMesh', true).map(batch => batch.count);
+    }
+    const opt = (id, instanced) => act(async () => store.getState().updateNode(id, node => ({
+        ...node, components: { ...node.components, geometry: { type: 'Geometry', properties: { instanced } } },
+    })));
+    assert.deepEqual(await batches(), []);
+    assert.equal(a.material, source('b').material);
+    await opt('a', true);
+    assert.deepEqual(await batches(), []);
+    await opt('b', true);
+    assert.deepEqual(await batches(), [2]);
+    assert.equal(source('a'), a);
+    assert.equal(a.layers.mask, 0);
+    assert.equal(source('a-child').layers.mask, 1);
+    assert.equal(source('c').layers.mask, 1);
+    await opt('a', false);
+    assert.deepEqual(await batches(), []);
+    assert.equal(a.layers.mask, 1);
+    assert.equal(source('a'), a);
+});
+
+test('equivalent material settings share a draw resource regardless of key order and explicit defaults', async t => {
+    const root = await host(t);
+    const store = document('row', [
+        box('a', { color: '#778899', metalness: 0.3 }),
+        box('b', { name: 'steel', roughness: 1, metalness: 0.3, color: '#778899' }),
+        box('c', { name: 'steel' }),
+        box('d', { color: '#778899', metalness: 0.3, roughness: 0.5 }),
+    ]);
+    let state;
+    await act(async () => { state = root.render(h(PrefabRoot, { store })); });
+    const material = id => mesh(state.getState().scene, id).material;
+    assert.equal(material('a'), material('b'));
+    assert.equal(material('a'), material('c'));
+    assert.notEqual(material('a'), material('d'));
+});

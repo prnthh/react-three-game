@@ -1,4 +1,4 @@
-import { applyProps, extend, type ThreeElement } from '@react-three/fiber';
+import { applyProps } from '@react-three/fiber';
 import { createContext, useContext, useEffect, useLayoutEffect, useMemo, type ReactNode } from 'react';
 import {
     BackSide, ClampToEdgeWrapping, Color, DoubleSide, FrontSide, LinearFilter, LinearMipmapLinearFilter,
@@ -6,11 +6,11 @@ import {
     NoColorSpace, RepeatWrapping, SRGBColorSpace,
     type MagnificationTextureFilter, type Material, type MinificationTextureFilter, type Texture,
 } from 'three';
-import { MeshBasicNodeMaterial, MeshPhysicalNodeMaterial, MeshStandardNodeMaterial, SpriteNodeMaterial, type Node } from 'three/webgpu';
+import { MeshBasicNodeMaterial, MeshPhysicalNodeMaterial, SpriteNodeMaterial, type Node } from 'three/webgpu';
 import { Fn, materialReference, normalMap as sampleNormal, parallaxDirection, texture as sampleTexture, uv, vec2, vec4 } from 'three/tsl';
 import { materialTextureDependencies } from '../../core/dependencies.js';
-import type { Component, ComponentViewProps } from '../../core/ComponentRegistry.js';
-import { compactPrefabMaterial, getMaterialDefinition, resolveMaterialProperties } from '../../core/prefab.js';
+import type { Component } from '../../core/ComponentRegistry.js';
+import { getMaterialDefinition, resolveMaterialProperties } from '../../core/prefab.js';
 import type { MaterialComponentProperties, PrefabMaterial, PrefabMaterialType } from '../../core/types.js';
 import { useTextureAsset } from '../assets/AssetRuntime.js';
 import { withBasePath } from '../assets/assetPaths.js';
@@ -19,14 +19,6 @@ import { useInvalidateMeshInstances } from '../rendering/MeshInstanceProvider.js
 import { usePrefab } from '../scene/SceneContext.js';
 
 type ResolvedProperties = ReturnType<typeof resolveMaterialProperties>;
-
-declare module '@react-three/fiber' {
-    interface ThreeElements {
-        meshBasicNodeMaterial: ThreeElement<typeof MeshBasicNodeMaterial>;
-        meshStandardNodeMaterial: ThreeElement<typeof MeshStandardNodeMaterial>;
-        spriteNodeMaterial: ThreeElement<typeof SpriteNodeMaterial>;
-    }
-}
 
 export type MaterialProps = PrefabMaterial;
 
@@ -105,13 +97,7 @@ export function MaterialOverridesProvider({
     </MaterialOverrideKeyContext.Provider>;
 }
 
-extend({
-    MeshBasicNodeMaterial,
-    MeshStandardNodeMaterial,
-    SpriteNodeMaterial,
-});
-
-type RuntimeMaterial = MeshBasicNodeMaterial | MeshStandardNodeMaterial | SpriteNodeMaterial;
+type RuntimeMaterial = MeshBasicNodeMaterial | MeshPhysicalNodeMaterial | SpriteNodeMaterial;
 
 function createMaterial(type: PrefabMaterialType = 'standard'): RuntimeMaterial {
     if (type === 'basic') return new MeshBasicNodeMaterial();
@@ -121,24 +107,6 @@ function createMaterial(type: PrefabMaterialType = 'standard'): RuntimeMaterial 
 
 const unresolvedMaterial = new MeshBasicNodeMaterial();
 unresolvedMaterial.visible = false;
-
-// Node edits replace material property objects, so repeated references can share a signature.
-const materialSignatures = new WeakMap<PrefabMaterial, Map<string, string>>();
-
-function getMaterialSignature(material: PrefabMaterial, basePath: string) {
-    const cached = materialSignatures.get(material)?.get(basePath);
-    if (cached) return cached;
-    const { texture, normalMapTexture, name: _name, ...properties } = compactPrefabMaterial(material);
-    const signature = JSON.stringify(Object.entries({
-        ...properties,
-        ...(texture ? { texture: withBasePath(basePath, texture) } : null),
-        ...(normalMapTexture ? { normalMapTexture: withBasePath(basePath, normalMapTexture) } : null),
-    }).sort(([left], [right]) => left.localeCompare(right)));
-    let byPath = materialSignatures.get(material);
-    if (!byPath) materialSignatures.set(material, byPath = new Map());
-    byPath.set(basePath, signature);
-    return signature;
-}
 
 function applyMaterialProperties(
     material: RuntimeMaterial,
@@ -203,21 +171,17 @@ const DEFAULT_MATERIAL: PrefabMaterial = Object.freeze({});
 
 function MaterialComponentView({ properties, children }: { properties: MaterialComponentProperties; children?: ReactNode; enabled: boolean }) {
     const { basePath } = usePrefab();
-    return <><PrefabMaterialView properties={properties} basePath={basePath} />{children}</>;
+    const { name, attach } = properties;
+    const material = useMemo(() => name ? null : getMaterialDefinition(properties), [properties, name]);
+    return <>
+        {name ? <NamedMaterial name={name} attach={attach} />
+            : <ResolvedMaterial material={material ?? DEFAULT_MATERIAL} basePath={basePath} attach={attach} />}
+        {children}
+    </>;
 }
 
-export function PrefabMaterialView({ properties, basePath }: { properties: MaterialComponentProperties; basePath: string }) {
-    const material = useMemo(() => getMaterialDefinition(properties), [properties]);
-    return properties.name
-        ? <NamedMaterial name={properties.name} material={material} basePath={basePath} attach={properties.attach} />
-        : <ResolvedMaterial material={material ?? DEFAULT_MATERIAL} basePath={basePath} attach={properties.attach} />;
-}
-
-// Only named references need a registry subscription and definition lifecycle.
-function NamedMaterial({ name, material, basePath, attach }: {
-    name: string; material: PrefabMaterial | null; basePath: string; attach?: string;
-}) {
-    const definition = useNamedMaterialDefinition(name, material, basePath);
+function NamedMaterial({ name, attach }: { name: string; attach?: string }) {
+    const definition = useNamedMaterialDefinition(name);
     return definition
         ? <ResolvedMaterial material={definition.material} basePath={definition.basePath} attach={attach} />
         : <primitive object={unresolvedMaterial} attach={attach ?? 'material'} dispose={null} />;
@@ -226,10 +190,12 @@ function NamedMaterial({ name, material, basePath, attach }: {
 function ResolvedMaterial({ material, basePath, attach }: { material: PrefabMaterial; basePath: string; attach?: string }) {
     const texture = useTextureAsset(material.texture ? withBasePath(basePath, material.texture) : null);
     const normal = useTextureAsset(material.normalMapTexture ? withBasePath(basePath, material.normalMapTexture) : null);
+    // Defaults give settings a stable order. Loaded texture IDs distinguish asset replacements.
+    const properties = resolveMaterialProperties(material);
+    const key = JSON.stringify({ ...properties, texture: texture?.uuid, normalMapTexture: normal?.uuid });
     const sharedMaterial = useSharedMaterialResource(
-        `standard:${getMaterialSignature(material, basePath)}:${texture?.uuid ?? ''}:${normal?.uuid ?? ''}`,
+        `standard:${key}`,
         () => {
-            const properties = resolveMaterialProperties(material);
             const result = createMaterial(properties.materialType);
             const map = cloneMaterialTexture(texture, properties, SRGBColorSpace);
             const normalMap = cloneMaterialTexture(normal, properties, NoColorSpace);
@@ -249,7 +215,11 @@ function ResolvedMaterial({ material, basePath, attach }: { material: PrefabMate
         ? <SharedOverrideMaterial source={sharedMaterial} overrides={overrides} cacheKey={overrideKey} attach={attach ?? 'material'} />
         : <primitive object={localMaterial ?? sharedMaterial} attach={attach ?? 'material'} dispose={null} />;
     const invalidateInstances = useInvalidateMeshInstances();
-    useLayoutEffect(invalidateInstances, [localMaterial, sharedMaterial, invalidateInstances]);
+    useLayoutEffect(() => {
+        if (!localMaterial) return;
+        invalidateInstances();
+        return invalidateInstances;
+    }, [localMaterial, invalidateInstances]);
     return resolvedMaterial;
 }
 

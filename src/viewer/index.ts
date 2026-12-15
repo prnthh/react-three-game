@@ -8,7 +8,7 @@ export type { SoundOptions, SoundPlayback } from "../runtime/audio/SoundManager.
 
 export { default as PrefabRoot } from "../runtime/prefabs/PrefabRoot.js";
 export type { PrefabRootProps } from "../runtime/prefabs/PrefabRoot.js";
-export { NodeMountBudget } from '../runtime/prefabs/NodeMountBudget.js';
+export { NodeMountBudget, ScheduledGroup, useNodeBudget } from '../runtime/prefabs/NodeMountBudget.js';
 export { registerSceneCaptureRenderer } from '../runtime/rendering/sceneCapture.js';
 
 export {
@@ -53,8 +53,15 @@ export { default as MaterialComponent, MaterialOverridesProvider, useMaterialOve
 export type { MaterialOverrides } from "../runtime/components/MaterialComponent.js";
 
 export { PrefabInstance } from "../runtime/prefabs/PrefabInstance.js";
-export type { PrefabInstanceProps, PrefabInstanceStatus, PrefabChunkTiming } from "../runtime/prefabs/PrefabInstance.js";
-export type { PrefabStreamingOptions } from '../runtime/prefabs/streamingOptions.js';
+export type { PrefabInstanceProps, PrefabInstanceStatus } from "../runtime/prefabs/PrefabInstance.js";
+export { PreparedPrefabInstance } from '../runtime/prefabs/PreparedPrefabInstance.js';
+export { PlacementGroup } from '../runtime/prefabs/PlacementGroup.js';
+export { usePrefabPreparation } from '../runtime/prefabs/usePrefabPreparation.js';
+export { useMaterialDefinitions } from '../runtime/rendering/MaterialPoolProvider.js';
+export { GEOMETRY_ARGS } from '../runtime/components/GeometryComponent.js';
+export { normalizeRepeatAxes } from '../runtime/components/ModelComponent.js';
+export { yieldToFrame } from '../runtime/scene/frame.js';
+export { spatialCellKey } from '../runtime/spatial/spatialCell.js';
 export { registerPrefabCompilationContext } from '../runtime/rendering/compileInSlices.js';
 export type { PrefabPreparationOptions } from "../runtime/prefabs/preparePrefab.js";
 export { usePrefabStore, usePrefabStoreApi } from "../runtime/prefabs/PrefabStoreContext.js";

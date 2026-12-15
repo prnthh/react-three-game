@@ -1,4 +1,4 @@
-import { cachedMaterialDefinition, compactPrefabMaterial, type PrefabNodeRecord } from '../../core/prefab.js';
+import { getMaterialDefinition, compactPrefabMaterial, type PrefabNodeRecord } from '../../core/prefab.js';
 import type { PrefabDocumentApi } from '../../core/prefabDocumentApi.js';
 import type { PrefabMaterial } from '../../core/types.js';
 
@@ -21,12 +21,12 @@ export function collectSceneMaterials(nodes: Record<string, PrefabNodeRecord>): 
     const signatures = new Set<string>();
     const candidates = Object.values(nodes).flatMap(node => Object.entries(node.components ?? {})
         .filter(([, component]) => component?.type === 'Material')
-        .map(([key, component]) => ({ node, key, component: component!, properties: component!.properties })));
+        .map(([key, component]) => ({ node, key, properties: component!.properties })));
     const reservedIds = new Set(candidates.map(entry => entry.properties.name).filter(Boolean));
     // Prefer explicit definitions when an identical inline material also exists.
     candidates.sort((a, b) => Number(!!b.properties.name) - Number(!!a.properties.name));
-    for (const { node, key, component, properties } of candidates) {
-        const definition = cachedMaterialDefinition(component);
+    for (const { node, key, properties } of candidates) {
+        const definition = getMaterialDefinition(properties);
         if (properties.name && !definition) continue; // Reference, not another material.
         const material = definition ?? {};
         const signature = JSON.stringify(compactPrefabMaterial(material));

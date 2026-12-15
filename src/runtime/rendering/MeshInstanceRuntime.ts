@@ -2,38 +2,19 @@ import { spatialCellKey, DEFAULT_SPATIAL_CELL_SIZE } from '../spatial/spatialCel
 import { DynamicDrawUsage, Group, InstancedInterleavedBuffer, InstancedMesh, Matrix4, Mesh, Vector3, type Material, type Object3D } from 'three';
 import { instancedDynamicBufferAttribute, mat4 } from 'three/tsl';
 import type { ThreeEvent } from '@react-three/fiber';
-import { registerRenderSources } from '../scene/gameObject.js';
+import { registerRenderSources, resolveRenderSource } from '../scene/gameObject.js';
 import { getInstancedMaterialFactory } from './materialInstancing.js';
 
 const HIDDEN_MATRIX = new Matrix4().makeScale(0, 0, 0);
 const BATCH_PARENT_INVERSE = new Matrix4();
 const INSTANCE_MATRIX = new Matrix4();
 const INVERSE_MATRIX = new Matrix4();
-export type InstancedMeshSource = {
-    id: string;
+type InstancedMeshSource = {
     mesh: Mesh;
     onClick?: (event: ThreeEvent<MouseEvent>) => void;
 };
 
 type RegisteredSource = InstancedMeshSource & { cell: string };
-
-/** Own source layer masks while a batch is mounted; mirrored transforms can opt out per frame. */
-function manageInstancedSourceVisibility(sources: InstancedMeshSource[]) {
-    const masks = sources.map(source => source.mesh.layers.mask);
-    return {
-        setBatched(index: number, batched: boolean) {
-            sources[index].mesh.layers.mask = batched ? 0 : masks[index];
-        },
-        restore() {
-            sources.forEach((source, index) => { source.mesh.layers.mask = masks[index]; });
-        },
-    };
-}
-
-/** GPU instance matrices cannot change the draw's front-face winding independently. */
-function supportsInstanceMatrix(matrix: Matrix4) {
-    return matrix.determinant() > 0;
-}
 
 function materialKey(material: Material | Material[]) {
     return Array.isArray(material) ? material.map(entry => entry.uuid).join(',') : material.uuid;
@@ -51,8 +32,9 @@ function writeMatrix(array: { [index: number]: number }, offset: number, matrix:
     return changed;
 }
 
-function isHierarchyVisible(current: Object3D | null) {
-    while (current) {
+// Three already applies the shared parent’s visibility to the batch.
+function isSourceVisible(current: Object3D | null, batchParent: Object3D | null) {
+    while (current && current !== batchParent) {
         if (!current.visible) return false;
         current = current.parent;
     }
@@ -61,16 +43,14 @@ function isHierarchyVisible(current: Object3D | null) {
 
 function getBatchKey(source: InstancedMeshSource) {
     const { mesh } = source;
-    const geometryKey = mesh.geometry.userData.prefabGeometrySignature;
-    if (typeof geometryKey !== 'string' || !mesh.material) return null;
-    return `${geometryKey}|${materialKey(mesh.material)}|${Number(mesh.castShadow)}|${Number(mesh.receiveShadow)}|${Number(mesh.frustumCulled)}`;
+    return `${mesh.geometry.uuid}|${materialKey(mesh.material)}|${Number(mesh.castShadow)}|${Number(mesh.receiveShadow)}|${Number(mesh.frustumCulled)}`;
 }
 
 class MeshInstanceBatch {
     readonly mesh: InstancedMesh;
     readonly factory;
     private inverseMatrixBuffer: InstancedInterleavedBuffer | null = null;
-    private sourceVisibility: ReturnType<typeof manageInstancedSourceVisibility> | null = null;
+    private masks: number[] = [];
     private unregisterSources = () => {};
     sources: InstancedMeshSource[] = [];
 
@@ -96,17 +76,22 @@ class MeshInstanceBatch {
     }
 
     setSources(sources: InstancedMeshSource[]) {
-        this.sourceVisibility?.restore();
-        this.unregisterSources();
         this.sources = sources;
-        this.sourceVisibility = manageInstancedSourceVisibility(sources);
+        this.masks = sources.map(source => source.mesh.layers.mask);
         this.unregisterSources = registerRenderSources(this.mesh, sources.map(source => source.mesh));
+    }
+
+    releaseSources() {
+        this.sources.forEach(({ mesh }, index) => { mesh.layers.mask = this.masks[index]; });
+        this.unregisterSources();
+        this.sources = [];
     }
 
     update(sourceMatricesCurrent: boolean) {
         const { mesh: batch, sources, inverseMatrixBuffer } = this;
         const countChanged = batch.count !== sources.length;
         batch.count = sources.length;
+        const batchParent = batch.parent?.parent ?? null;
         let matricesChanged = false;
         let inverseMatricesChanged = false;
         for (let index = 0; index < sources.length; index += 1) {
@@ -116,9 +101,9 @@ class MeshInstanceBatch {
             // Reflection needs the ordinary mesh draw's winding correction. Keep
             // its batch slot hidden and restore the source, including when an
             // authored or animated transform changes handedness after mounting.
-            const batched = supportsInstanceMatrix(INSTANCE_MATRIX);
-            this.sourceVisibility?.setBatched(index, batched);
-            const renderedMatrix = batched && isHierarchyVisible(source.mesh) ? INSTANCE_MATRIX : HIDDEN_MATRIX;
+            const batched = INSTANCE_MATRIX.determinant() > 0;
+            source.mesh.layers.mask = batched ? 0 : this.masks[index];
+            const renderedMatrix = batched && isSourceVisible(source.mesh, batchParent) ? INSTANCE_MATRIX : HIDDEN_MATRIX;
             matricesChanged = writeMatrix(batch.instanceMatrix.array, index * 16, renderedMatrix) || matricesChanged;
             if (inverseMatrixBuffer) {
                 INVERSE_MATRIX.copy(INSTANCE_MATRIX).invert();
@@ -134,8 +119,7 @@ class MeshInstanceBatch {
     }
 
     dispose() {
-        this.sourceVisibility?.restore();
-        this.unregisterSources();
+        this.releaseSources();
         this.mesh.removeFromParent();
         this.mesh.dispose();
         if (this.factory && !Array.isArray(this.mesh.material)) this.mesh.material.dispose();
@@ -144,9 +128,8 @@ class MeshInstanceBatch {
 
 /** Owns GPU batches directly. React only registers sources and mounts the container. */
 export class MeshInstanceRegistry {
-    private sources = new Map<string, RegisteredSource>();
+    private sources = new Map<Mesh, RegisteredSource>();
     private batches = new Map<string, MeshInstanceBatch>();
-    private hits = new Map<Object3D, MeshInstanceBatch>();
     private root: Group | null = null;
     private position = new Vector3();
     private listeners = new Set<() => void>();
@@ -154,7 +137,6 @@ export class MeshInstanceRegistry {
     private dirty = true;
     private wake?: () => void;
     private lastParentMatrix = new Matrix4();
-    private lastVisibility = false;
     constructor(readonly isStatic = false, private readonly cellSize: number | null = DEFAULT_SPATIAL_CELL_SIZE) {
         if (cellSize !== null && (!Number.isFinite(cellSize) || cellSize <= 0)) throw new Error('Spatial cell size must be positive and finite');
     }
@@ -165,23 +147,25 @@ export class MeshInstanceRegistry {
     getSnapshot = () => this.revision;
     connect(root: Group, wake?: () => void) {
         this.wake = wake;
+        const host = this.isStatic ? root.parent : null;
+        host?.addEventListener('objectchange', this.invalidate);
         this.root = root;
         this.invalidate();
         return () => {
+            host?.removeEventListener('objectchange', this.invalidate);
             this.wake = undefined;
             this.root = null;
             this.batches.forEach(batch => batch.dispose());
             this.batches.clear();
-            this.hits.clear();
         };
     }
     register(source: InstancedMeshSource) {
-        const registered = { ...source, cell: this.isStatic ? this.cellOf(source.mesh) : '' };
-        this.sources.set(source.id, registered);
+        const registered = { ...source, cell: '' };
+        this.sources.set(source.mesh, registered);
         this.invalidate();
         return () => {
-            if (this.sources.get(source.id) !== registered) return;
-            this.sources.delete(source.id);
+            if (this.sources.get(source.mesh) !== registered) return;
+            this.sources.delete(source.mesh);
             this.invalidate();
         };
     }
@@ -198,26 +182,23 @@ export class MeshInstanceRegistry {
         if (this.root && this.batches.size) {
             this.root.updateWorldMatrix(true, false);
             const matrix = this.root.matrixWorld;
-            const visible = this.isStatic && isHierarchyVisible(this.root);
-            if (!this.isStatic || changed || this.lastVisibility !== visible || !this.lastParentMatrix.equals(matrix)) {
-                this.lastVisibility = visible;
+            if (!this.isStatic || changed || !this.lastParentMatrix.equals(matrix)) {
                 this.lastParentMatrix.copy(matrix);
                 BATCH_PARENT_INVERSE.copy(matrix).invert();
                 this.batches.forEach(batch => batch.update(scanCells));
             }
         }
         if (changed) { this.revision++; this.listeners.forEach(listener => listener()); }
-        // A singleton dynamic source may still migrate into another source's cell.
-        return this.dirty || (this.isStatic ? this.batches.size > 0 : this.sources.size > 0);
+        // One source alone cannot form a batch. Registering a peer wakes the grid.
+        return this.dirty || (this.isStatic ? this.batches.size > 0 : this.sources.size > 1);
     }
     private reconcile() {
         if (!this.root || !this.dirty) return;
         this.dirty = false;
         const groups = new Map<string, InstancedMeshSource[]>();
         for (const source of this.sources.values()) {
-            const compatible = getBatchKey(source);
-            if (!compatible) continue;
-            const key = `${source.cell}|${compatible}`;
+            if (this.isStatic && this.cellSize !== null) source.cell = this.cellOf(source.mesh);
+            const key = `${source.cell}|${getBatchKey(source)}`;
             const group = groups.get(key);
             if (group) group.push(source); else groups.set(key, [source]);
         }
@@ -226,9 +207,9 @@ export class MeshInstanceRegistry {
             const sources = groups.get(key);
             if (!sources || sources.length < 2 || sources.length > batch.mesh.instanceMatrix.count
                 || batch.factory !== getInstancedMaterialFactory(sources[0].mesh.material)) {
-                batch.dispose(); this.hits.delete(batch.mesh); this.batches.delete(key);
+                batch.dispose(); this.batches.delete(key);
             } else if (sources.length !== batch.sources.length || sources.some((source, i) => source !== batch.sources[i])) {
-                batch.setSources([]);
+                batch.releaseSources();
             }
         }
         for (const [key, sources] of groups) {
@@ -236,7 +217,7 @@ export class MeshInstanceRegistry {
             let batch = this.batches.get(key);
             if (!batch) {
                 batch = new MeshInstanceBatch(sources);
-                this.batches.set(key, batch); this.hits.set(batch.mesh, batch);
+                this.batches.set(key, batch);
                 this.root.add(batch.mesh);
             }
             if (!batch.sources.length) batch.setSources(sources);
@@ -244,6 +225,7 @@ export class MeshInstanceRegistry {
     }
     handleClick = (event: ThreeEvent<MouseEvent>) => {
         if (event.delta > 4 || event.instanceId == null) return;
-        this.hits.get(event.object)?.sources[event.instanceId]?.onClick?.(event);
+        const source = resolveRenderSource(event.object, event.instanceId);
+        if (source instanceof Mesh && source !== event.object) this.sources.get(source)?.onClick?.(event);
     };
 }

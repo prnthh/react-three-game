@@ -1,6 +1,7 @@
+import { defaultTransform } from '../components/TransformComponent.js';
 import { createContext } from 'react';
-import type { ComponentData, GameObject as GameObjectType } from "../../core/types.js";
-import { getComponent, resolveComponentProperties, type Component } from "../../core/ComponentRegistry.js";
+import { RESERVED_USER_DATA_KEYS, type ComponentData, type GameObject } from "../../core/types.js";
+import { getComponent, resolveComponentProperties, type Component, type GeometryModifier } from "../../core/ComponentRegistry.js";
 
 /** A host can use engine definitions without changing the application's registry. */
 export const ComponentLookupContext = createContext(getComponent);
@@ -10,79 +11,64 @@ type CompositionComponent = {
     View: NonNullable<Component["View"]>;
     component: Component;
     properties: ComponentData["properties"];
-    order: number;
+    geometryModifiers?: GeometryModifier[];
 };
 
-type AnalyzedNodeComponents = {
-    clickEvent: ClickEventConfig;
-    composition: CompositionComponent[];
-    transform: {
-        position: [number, number, number];
-        rotation: [number, number, number];
-        scale: [number, number, number];
-    };
-};
+const slots = { leaf: 0, object: 1, geometry: 2, material: 3 };
+const slotOrder = (component: Component) => component.slot ? slots[component.slot] : 0;
 
-type ClickEventConfig = {
-    enabled: boolean;
-    eventName: string | null;
-};
-
-export const EMPTY_NODE_COMPONENTS: AnalyzedNodeComponents = {
-    clickEvent: { enabled: false, eventName: null },
-    composition: [],
-    transform: {
-        position: [0, 0, 0],
-        rotation: [0, 0, 0],
-        scale: [1, 1, 1],
-    },
-};
-
-export function analyzeNodeComponents(node: GameObjectType, lookup = getComponent, scope: 'node' | 'scene' = 'node'): AnalyzedNodeComponents {
-    const componentMap = node.components ?? {};
+export function analyzeNodeComponents(node: GameObject, lookup = getComponent, scope: 'node' | 'scene' = 'node') {
     const composition: CompositionComponent[] = [];
-    let clickEvent: ClickEventConfig = EMPTY_NODE_COMPONENTS.clickEvent;
-    let transform = EMPTY_NODE_COMPONENTS.transform;
+    const modifiers: GeometryModifier[] = [];
+    let emitClickEvent = false;
+    let clickEventName: string | null = null;
+    let transform = defaultTransform;
+    let userData: Record<string, unknown> | undefined;
+    // Share the scale with modifiers even when Transform comes last in the JSON.
+    const context = { scale: transform.scale };
 
-    for (const [key, component] of Object.entries(componentMap)) {
+    for (const [key, component] of Object.entries(node.components ?? {})) {
         if (!component?.type) continue;
-        const registeredComponent = lookup(component.type);
-        if (!registeredComponent) throw new Error(`Unknown component "${component.type}" on node "${node.id}"`);
-        const properties = resolveComponentProperties(registeredComponent, component.properties);
+        const definition = lookup(component.type);
+        if (!definition) throw new Error(`Unknown component "${component.type}" on node "${node.id}"`);
+        if ((definition.scope === 'scene') !== (scope === 'scene')) continue;
+        const properties = resolveComponentProperties(definition, component.properties);
 
         if (component.type === "Transform") {
             transform = {
-                position: properties.position ?? [0, 0, 0],
-                rotation: properties.rotation ?? [0, 0, 0],
-                scale: properties.scale ?? [1, 1, 1],
+                position: properties.position ?? defaultTransform.position,
+                rotation: properties.rotation ?? defaultTransform.rotation,
+                scale: properties.scale ?? defaultTransform.scale,
             };
+            context.scale = transform.scale;
         }
-        if (!registeredComponent.View || (registeredComponent.scope === 'scene') !== (scope === 'scene')) continue;
+        if (component.type === 'Data' && !userData) {
+            const data = properties.data;
+            if (data && typeof data === 'object' && !Array.isArray(data)) {
+                userData = Object.fromEntries(Object.entries(data).filter(([key, value]) =>
+                    key.trim() && !RESERVED_USER_DATA_KEYS.has(key) && value !== undefined));
+            }
+        }
+        if (definition.modifyGeometry) {
+            modifiers.push({ type: component.type, modify: definition.modifyGeometry, properties, context });
+        }
+        if (!definition.View) continue;
 
         composition.push({
             key,
-            View: registeredComponent.View,
-            component: registeredComponent,
+            View: definition.View,
+            component: definition,
             properties,
-            order: registeredComponent.slot === 'material' ? 3
-                : registeredComponent.slot === 'geometry' ? 2
-                : registeredComponent.slot === 'object' ? 1 : 0,
+            geometryModifiers: definition.slot === 'geometry' ? modifiers : undefined,
         });
 
-        if (!clickEvent.enabled && 'emitClickEvent' in registeredComponent.properties && properties.emitClickEvent) {
-            const eventName = properties.clickEventName;
-            clickEvent = {
-                enabled: true,
-                eventName: typeof eventName === 'string' && eventName.trim() ? eventName.trim() : null,
-            };
+        if (!emitClickEvent && 'emitClickEvent' in definition.properties && properties.emitClickEvent) {
+            emitClickEvent = true;
+            const name = properties.clickEventName;
+            clickEventName = typeof name === 'string' ? name.trim() || null : null;
         }
     }
 
-    composition.sort((left, right) => left.order - right.order);
-
-    return {
-        clickEvent,
-        composition,
-        transform,
-    };
+    composition.sort((a, b) => slotOrder(a.component) - slotOrder(b.component));
+    return { composition, transform, userData, emitClickEvent, clickEventName };
 }

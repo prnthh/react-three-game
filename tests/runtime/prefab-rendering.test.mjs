@@ -69,6 +69,13 @@ describe('Component contracts', () => {
             geometry: { type: 'Geometry', properties: {} },
         } });
         assert.deepEqual(plan.composition.map(component => component.key), ['light', 'geometry', 'material']);
+        const partial = analyzeNodeComponents({ id: 'partial', components: {
+            pose: { type: 'Transform', properties: { position: [1, 2, 3] } },
+            shape: { type: 'Geometry', properties: { emitClickEvent: true, clickEventName: '  select  ' } },
+        } });
+        assert.deepEqual(partial.transform, { ...plan.transform, position: [1, 2, 3] });
+        assert.equal(partial.emitClickEvent, true);
+        assert.equal(partial.clickEventName, 'select');
     });
 });
 
@@ -99,8 +106,8 @@ test('JSON attaches registered behaviors and built-ins; editor API edits update 
     } });
     const doc = createPrefabStore(JSON.parse(JSON.stringify({ root: { id: 'world', children: [{
         id: 'box', name: 'Box', components: {
-            data: { type: 'Data', properties: { data: { team: 'blue', prefabNodeId: 'fake', prefabNodeName: 'Fake', prefabNodeScope: 'fake' } } },
-            paint: { type: 'Material', properties: { color: '#ff0000' } },
+            data: { type: 'Material', properties: { color: '#ff0000' } },
+            metadata: { type: 'Data', properties: { data: { team: 'blue', ' ': 'ignored', prefabNodeId: 'fake', prefabNodeName: 'Fake', prefabNodeScope: 'fake' } } },
             shape: { type: 'Geometry', properties: { geometryType: 'box', args: [2, 2, 2], instanced: false } },
             object: { type: 'TestObjectWrapper', properties: {} },
             leaf: { type: 'TestLeaf', properties: {} },
@@ -466,4 +473,67 @@ test("two-bone IK reaches weapon grips without stretching, including transformed
   assert.ok(hand.getWorldPosition(new Vector3()).distanceTo(upper.getWorldPosition(new Vector3())) <= 1.26 + 1e-6);
   solver.solve(upper.getWorldPosition(new Vector3()), upper.getWorldPosition(new Vector3()));
   assert.ok(hand.getWorldPosition(new Vector3()).toArray().every(Number.isFinite), 'coincident target and pole stay finite');
+});
+
+test('fresh JSON only renders changed nodes and retains model instances and their GPU batch', async t => {
+    const { Mesh, BoxGeometry, MeshBasicMaterial, Vector3 } = await import('three');
+    const { PrefabRoot, registerBuiltInComponents } = await import('../../src/viewer/index.ts');
+    const { AssetCacheContext, createAssetCache } = await import('../../src/runtime/assets/assetCache.ts');
+    registerBuiltInComponents();
+    extend({ Group, Mesh });
+    globalThis.IS_REACT_ACT_ENVIRONMENT = true;
+    const renders = [];
+    registerComponent({ name: 'JsonProbe', slot: 'leaf', properties: {}, View() {
+        renders.push(useGameObject().id);
+        return null;
+    } });
+    const asset = new Group(), pivot = new Group();
+    pivot.name = 'pivot';
+    pivot.position.y = 3;
+    pivot.add(new Mesh(new BoxGeometry(), new MeshBasicMaterial()));
+    asset.add(pivot);
+    const cache = createAssetCache({ model: async () => asset });
+    await cache.load('model', '/chair.glb');
+    const canvas = { width: 100, height: 100, style: {}, addEventListener() {}, removeEventListener() {} };
+    const root = createRoot(canvas);
+    await root.configure({ gl: { render() {}, setSize() {}, setPixelRatio() {}, domElement: canvas },
+        size: { width: 100, height: 100, top: 0, left: 0 }, frameloop: 'never' });
+    t.after(async () => { await act(async () => root.unmount()); cache.dispose(); });
+    const probe = { type: 'JsonProbe', properties: {} };
+    const data = { root: { id: 'root', children: [
+        { id: 'chairs', components: { probe, model: { type: 'Model', properties: {
+            filename: '/chair.glb', repeat: true, repeatAxes: [{ axis: 'x', count: 2, offset: 2 }],
+        } } } },
+        { id: 'other', name: 'other', components: { probe }, children: [{ id: 'child', components: { probe } }] },
+    ] } };
+    let state, frame = 0;
+    async function show() {
+        await act(async () => { state = root.render(h(AssetCacheContext.Provider, { value: cache },
+            h(PrefabRoot, { data: structuredClone(data) }))); });
+        await act(async () => state.getState().advance(++frame, false));
+        return state.getState().scene;
+    }
+    const scene = await show();
+    const pivots = () => scene.getObjectsByProperty('name', 'pivot');
+    const batch = () => scene.getObjectByProperty('isInstancedMesh', true);
+    assert.equal(batch(), undefined, 'repeat alone creates ordinary model clones');
+    data.root.children[0].components.model.properties.instanced = true;
+    await show();
+    const original = batch(), other = scene.getObjectByName('other'), first = pivots()[0];
+    assert.equal(pivots().length, 2);
+    assert.equal(original?.count, 2);
+    assert.equal(original.instanceMatrix.array[13], 3);
+    renders.length = 0;
+    await show();
+    assert.deepEqual(renders, []);
+    data.root.children[1].components.pose = { type: 'Transform', properties: { position: [4, 0, 0] } };
+    await show();
+    assert.deepEqual(renders, ['other']);
+    assert.ok(other === scene.getObjectByName('other'));
+    assert.equal(other.position.x, 4);
+    data.root.children[0].components.model.properties.repeatAxes[0].offset = 5;
+    await show();
+    assert.ok(first === pivots()[0] && batch() === original);
+    assert.equal(pivots()[1].getWorldPosition(new Vector3()).x, 5);
+    assert.equal(original.instanceMatrix.array[28], 5);
 });

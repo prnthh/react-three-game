@@ -12,8 +12,6 @@ export default function ViewerDemo() {
     return <main className="h-screen w-screen bg-slate-950 text-white">
         <GameCanvas camera={{ position: [8, 7, 12] }}>
             <color attach="background" args={['#17232d']} />
-            <ambientLight intensity={2} />
-            <directionalLight position={[4, 6, 3]} intensity={2} />
             <PrefabRoot data={rotatorScene} basePath={BASE_PATH} />
             <OrbitControls makeDefault />
         </GameCanvas>

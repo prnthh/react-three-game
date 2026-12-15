@@ -100,7 +100,7 @@ function BufferGeometryComponentEditor({ properties, update }: ComponentEditorPr
                 onChange={update}
                 fallback={true}
             />
-            <MeshFields properties={properties} update={update} />
+            <MeshFields instancing={false} properties={properties} update={update} />
         </FieldGroup>
     );
 }

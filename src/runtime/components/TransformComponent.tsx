@@ -6,15 +6,21 @@ export type TransformProperties = {
     scale?: [number, number, number];
 };
 
+export const defaultTransform: Required<TransformProperties> = {
+    position: [0, 0, 0],
+    rotation: [0, 0, 0],
+    scale: [1, 1, 1],
+};
+
 const TransformComponent: Component<TransformProperties> = {
     name: 'Transform',
     category: 'transform',
     description: "Place, rotate or scale this node and its descendants relative to its parent. Y is up; rotations use XYZ Euler radians.",
     exclusive: 'transform',
     properties: {
-        position: { description: "Local xyz position relative to the parent.", type: 'vector3', default: [0, 0, 0] },
-        rotation: { description: "Local XYZ Euler angles in radians.", type: 'vector3', default: [0, 0, 0] },
-        scale: { description: "Local xyz multipliers; also scales descendants.", type: 'vector3', default: [1, 1, 1] },
+        position: { description: "Local xyz position relative to the parent.", type: 'vector3', default: defaultTransform.position },
+        rotation: { description: "Local XYZ Euler angles in radians.", type: 'vector3', default: defaultTransform.rotation },
+        scale: { description: "Local xyz multipliers; also scales descendants.", type: 'vector3', default: defaultTransform.scale },
     }
 };
 

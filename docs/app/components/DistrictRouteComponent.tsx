@@ -2,14 +2,17 @@ import { useFrame } from '@react-three/fiber';
 import { useContext, useMemo, useRef, useState } from 'react';
 import { CityProfiling, reportCityTiming } from './cityProfiling';
 import { MathUtils, Vector3 } from 'three';
-import { framePriority, PrefabEditorMode, PrefabInstance, useGameObject, useScene, usePrefabStore, type Component, type ComponentViewProps, type PrefabInstanceProps } from 'react-three-game/viewer';
+import { CityStream } from './city/CityStream';
+import { DistrictPrefab } from './city/StreamedPrefab';
+import { STREAMING_DEFAULTS, type PrefabStreamingOptions } from './city/streamingOptions';
+import { PrefabEditorMode, useGameObject, useScene, usePrefabStore, type Component, type ComponentViewProps, type PrefabInstanceProps } from 'react-three-game/viewer';
 import { findComponent, resolveInlinePrefab } from 'react-three-game/core';
 
 
-type Properties = { prefabId: string; nextTileUrls: string[]; tileLength: number; centerZ: number };
+type Properties = PrefabStreamingOptions & { prefabId: string; nextTileUrls: string[]; tileLength: number; centerZ: number };
 function DistrictRouteView(props: ComponentViewProps<Properties>) {
     const { editable } = useScene();
-    return <TileWindow key={String(editable)} {...props} />;
+    return <CityStream><TileWindow key={String(editable)} {...props} /></CityStream>;
 }
 
 function TileWindow({ properties, children }: ComponentViewProps<Properties>) {
@@ -18,6 +21,7 @@ function TileWindow({ properties, children }: ComponentViewProps<Properties>) {
     const { nodeId } = host;
     const [position] = useState(() => new Vector3());
     const [current, setCurrent] = useState<number | null>(null);
+    const [outgoing, setOutgoing] = useState<number[]>([]);
     const { prefabId, nextTileUrls, tileLength, centerZ } = properties;
     const document = usePrefabStore(state => prefabId && Object.hasOwn(state.prefabs ?? {}, prefabId)
         ? resolveInlinePrefab(state, prefabId) : undefined);
@@ -43,25 +47,33 @@ function TileWindow({ properties, children }: ComponentViewProps<Properties>) {
         camera.getWorldPosition(position);
         host.transform.worldToLocal(position);
         const tile = Math.floor((position.z - centerZ) / tileLength + 0.5);
-        if (tile !== current) setCurrent(tile);
-    }, framePriority.streamingPlacements);
+        if (tile === current) return;
+        if (!editable) setOutgoing(previous => [...new Set([...previous, ...tiles])].filter(id => Math.abs(id - tile) > 1));
+        setCurrent(tile);
+    }, -0.6);
 
+    // Moving a mounted R3F group reattaches its descendants.
+    const placements = [...tiles, ...outgoing].sort((a, b) => a - b);
     return <>
         {(!document || editing || residentOrigin) && children}
-        {document && tiles.map(tile => {
+        {document && placements.map(tile => {
             if ((reuseOrigin || editingPrototype) && tile === 0) return null;
             const source = sources[MathUtils.euclideanModulo(-tile, sources.length)];
             return <group key={tile} position-z={tile * tileLength}>
-                <TilePrefab tile={tile} id={`${nodeId}/${tile}`} source={source} />
+                <TilePrefab tile={tile} id={`${nodeId}/${tile}`} source={source} options={properties} unloading={outgoing.includes(tile)}
+                    onUnloaded={() => setOutgoing(previous => previous.filter(id => id !== tile))} />
             </group>;
         })}
     </>;
 }
 
-function TilePrefab({ tile, ...props }: Pick<PrefabInstanceProps, 'id' | 'source'> & { tile: number }) {
+function TilePrefab({ tile, onUnloaded, ...props }: Pick<PrefabInstanceProps, 'id' | 'source'> & {
+    tile: number; options: PrefabStreamingOptions; unloading: boolean; onUnloaded(): void;
+}) {
     const profiling = useContext(CityProfiling);
     const started = useRef<number | null>(null);
-    return <PrefabInstance {...props} static onStatus={status => {
+    return <DistrictPrefab key={typeof props.source === 'string' ? props.source : props.id} {...props} onStatus={status => {
+        if (status.phase === 'unloaded') onUnloaded();
         if (status.phase === 'error') console.error('Prefab streaming failed:', status.error);
         if (!profiling) return;
         if (status.phase === 'loading') started.current = performance.now();
@@ -81,6 +93,8 @@ const DistrictRouteComponent: Component<Properties> = {
         prefabId: { type: 'string', default: '', description: 'Packed child definition in this document. Editable in Edit; streamed placements in Play.' },
         nextTileUrls: { type: 'array', default: [], schema: { type: 'array', items: { type: 'string' } },
             description: 'Additional prefab URLs in travel order along negative Z. The sequence wraps in either direction.' },
+        cellSize: { default: STREAMING_DEFAULTS.cellSize, min: 1 },
+        maxNodesPerChunk: { default: STREAMING_DEFAULTS.maxNodesPerChunk, min: 8, step: 1 },
         tileLength: { default: 320, min: 1 },
         centerZ: { default: 0 },
     },

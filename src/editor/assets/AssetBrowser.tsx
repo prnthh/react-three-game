@@ -3,7 +3,7 @@ import { Canvas } from "@react-three/fiber";
 import { Bounds, Clone, OrbitControls, View, PerspectiveCamera } from "@react-three/drei";
 import { useEffect, useLayoutEffect, useState, useRef, useSyncExternalStore, type ReactNode } from "react";
 import { createPortal } from 'react-dom';
-import { useAsset } from "../../runtime/assets/assetCache.js";
+import { AssetRuntimeProvider, useModelAsset, useTextureAsset } from "../../runtime/assets/AssetRuntime.js";
 import { AssetBoundary } from "../../runtime/assets/AssetBoundary.js";
 import { withBasePath } from "../../runtime/assets/assetPaths.js";
 import { base, colors, fonts } from "../ui/styles.js";
@@ -293,7 +293,7 @@ function TextureCard({
 }
 
 function TextureSphere({ url }: { url: string }) {
-    const texture = useAsset('texture', url);
+    const texture = useTextureAsset(url);
     if (!texture) return null;
 
     return (
@@ -380,7 +380,7 @@ function ModelCard({
 }
 
 function ModelPreview({ url }: { url: string }) {
-    const model = useAsset('model', url);
+    const model = useModelAsset(url);
     return model ? <Bounds fit clip observe margin={1.2} maxDuration={0}>
         <Clone object={model} dispose={null} />
     </Bounds> : null;
@@ -693,7 +693,9 @@ export function SharedCanvas() {
             eventSource={typeof document !== 'undefined' ? document.getElementById('root') || undefined : undefined}
             eventPrefix="client"
         >
-            <View.Port />
+            <AssetRuntimeProvider>
+                <View.Port />
+            </AssetRuntimeProvider>
         </Canvas>
     );
 }

@@ -3,7 +3,8 @@ import assert from 'node:assert/strict';
 import { act, createElement as h } from 'react';
 import { createRoot, extend } from '@react-three/fiber';
 import { AudioContext, BoxGeometry, Group, Mesh } from 'three';
-import Geometry, { applyGeometryModifiers, getGeometryModifiers } from '../../src/runtime/components/GeometryComponent.tsx';
+import Geometry, { applyGeometryModifiers } from '../../src/runtime/components/GeometryComponent.tsx';
+import { analyzeNodeComponents } from '../../src/runtime/prefabs/nodePlan.ts';
 import { registerComponent, canAddComponentToNode } from '../../src/core/ComponentRegistry.ts';
 import { createPrefabStore } from "../../src/core/prefabStore.ts";
 import { PrefabRoot } from '../../src/runtime/prefabs/PrefabRoot.tsx';
@@ -29,15 +30,21 @@ async function mountRoot(t) {
 
 test('geometry: modifiers, live updates, transforms and shared ownership', async t => {
     await t.test('a custom modifier composes with primitive geometry, independent of material and component key',()=>{
-     const node={id:'box',components:{shape:geometry,modifier:scale}};
+     const node={id:'box',components:{shape:geometry,modifier:scale,pose:{type:'Transform',properties:{scale:[2,3,4]}}}};
      assert.equal(canAddComponentToNode({id:'base',components:{shape:geometry}},ScaleComponent),true);
      const source=new BoxGeometry(2,3,4,3,4,5);
      const before=source.attributes.position.array.slice();
-     const modifiers=getGeometryModifiers(node);
+     const lookups=[];
+     const modifiers=analyzeNodeComponents(node,type=>{
+      lookups.push(type);
+      return {Geometry,TestScale:ScaleComponent,Transform:{name:'Transform',properties:{}}}[type];
+     }).composition[0].geometryModifiers;
+     assert.deepEqual(lookups,['Geometry','TestScale','Transform']);
+     assert.deepEqual(modifiers[0].context.scale,[2,3,4]);
      const result=applyGeometryModifiers(source,modifiers);
      assert.notEqual(result,source);
      assert.deepEqual(source.attributes.position.array,before);
-     assert.equal(getGeometryModifiers({id:'plain',components:{shape:geometry}}).length,0);
+     assert.deepEqual(analyzeNodeComponents({id:'plain',components:{shape:geometry}}).composition[0].geometryModifiers,[]);
      assert.equal(modifiers[0].properties.y,1,'uses registry defaults');
      source.dispose();result.dispose();
     });

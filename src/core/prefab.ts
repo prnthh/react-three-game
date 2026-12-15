@@ -11,7 +11,7 @@ export interface PrefabState {
 	prefabName?: string;
     /** Derived lookup of packed nodes and inherited definitions; never serialized. */
     prefabs?: Record<string, Prefab>;
-	/** Derived from component definitions for authoring tools; never persisted. */
+	/** First named declarations in document order; never persisted. */
 	materials: Record<string, PrefabMaterial>;
 	rootId: string;
 	nodesById: Record<string, PrefabNodeRecord>;
@@ -63,22 +63,23 @@ export function resolveMaterialProperties(material: PrefabMaterial) {
     return { ...materialDefaults(material), ...material };
 }
 
-/** @internal Compare prefab data by value, independently of object key order. */
-export function samePrefabValue(left: unknown, right: unknown): boolean {
+/** @internal Only component maps are ordered. Wrappers in the same slot compose in authored order. */
+export function samePrefabValue(left: unknown, right: unknown, ordered = false): boolean {
 	if (left === right) return true;
 	if (Array.isArray(left) || Array.isArray(right)) {
 		return Array.isArray(left) && Array.isArray(right) && left.length === right.length
 			&& left.every((value, index) => samePrefabValue(value, right[index]));
 	}
 
-	if (left && right && typeof left === "object" && typeof right === "object") {
-		const leftEntries = Object.entries(left);
-		const rightRecord = right as Record<string, unknown>;
-		return leftEntries.length === Object.keys(rightRecord).length
-			&& leftEntries.every(([key, value]) => Object.hasOwn(rightRecord, key) && samePrefabValue(value, rightRecord[key]));
-	}
-
-	return left === right;
+	if (!left || !right || typeof left !== "object" || typeof right !== "object") return false;
+	const a = left as Record<string, unknown>;
+	const b = right as Record<string, unknown>;
+	const keys = Object.keys(a);
+	const otherKeys = Object.keys(b);
+	return keys.length === otherKeys.length && keys.every((key, i) =>
+		(ordered ? key === otherKeys[i] : Object.hasOwn(b, key))
+		&& samePrefabValue(a[key], b[key], key === 'components' && typeof a.id === 'string')
+	);
 }
 
 /** Remove values supplied by the runtime so serialized prefab JSON only stores intent. */
@@ -100,6 +101,7 @@ export const MATERIAL_FIELDS = [
 ] as (keyof PrefabMaterial)[];
 
 export function getMaterialDefinition(properties: MaterialComponentProperties): PrefabMaterial | null {
+    if (Object.keys(properties).every(key => key === 'name' || key === 'attach')) return null;
     let definition: Record<string, unknown> | null = null;
     for (const key of MATERIAL_FIELDS) {
         const value = properties[key];
@@ -109,24 +111,28 @@ export function getMaterialDefinition(properties: MaterialComponentProperties): 
     return definition as PrefabMaterial | null;
 }
 
-const materialDefinitionCache = new WeakMap<ComponentData, PrefabMaterial | null>();
+type PrefabTree = Pick<PrefabState, 'rootId' | 'nodesById' | 'childIdsById'>;
 
-export function cachedMaterialDefinition(component: ComponentData): PrefabMaterial | null {
-    // Document edits replace components; unchanged snapshots share definitions.
-    if (!materialDefinitionCache.has(component)) {
-        materialDefinitionCache.set(component, getMaterialDefinition(component.properties));
+/** Object keys can reorder numeric IDs and retain stale order after a move. */
+export function* nodesInDocumentOrder(tree: PrefabTree, { activeOnly = false } = {}) {
+    const pending = [tree.rootId];
+    while (pending.length) {
+        const id = pending.pop()!;
+        const node = tree.nodesById[id];
+        if (activeOnly && (node.hidden || node.disabled)) continue;
+        yield node;
+        const children = tree.childIdsById[id];
+        for (let i = children.length - 1; i >= 0; i--) pending.push(children[i]);
     }
-    return materialDefinitionCache.get(component)!;
 }
 
-/** Derive the authoring index from immutable document snapshots. */
-export function collectMaterialDefinitions(nodes: Record<string, PrefabNodeRecord>): Record<string, PrefabMaterial> {
+export function collectMaterialDefinitions(tree: PrefabTree): Record<string, PrefabMaterial> {
     const materials: Record<string, PrefabMaterial> = {};
-    for (const node of Object.values(nodes)) for (const component of Object.values(node.components ?? {})) {
+    for (const node of nodesInDocumentOrder(tree)) for (const component of Object.values(node.components ?? {})) {
         if (component?.type !== 'Material') continue;
         const { name: materialName } = component.properties;
         if (!materialName || Object.hasOwn(materials, materialName)) continue;
-        const definition = cachedMaterialDefinition(component);
+        const definition = getMaterialDefinition(component.properties);
         if (!definition) continue;
         materials[materialName] = definition;
     }
@@ -243,25 +249,21 @@ export function scopePrefabMaterials(prefab: Prefab, scope: string): Prefab {
     return { ...prefab, root: remap(prefab.root) };
 }
 
-export function normalizePrefab(prefab: Prefab, inheritedDefinitions: Record<string, Prefab> = {}): PrefabState {
+export type PrefabGraph = Pick<PrefabState, 'nodesById' | 'childIdsById' | 'parentIdById'>;
+
+export function normalizePrefab(prefab: Prefab, inheritedDefinitions?: Record<string, Prefab>): PrefabState {
     if (Object.hasOwn(prefab, 'prefabs')) throw new Error('Unexpected prefab field "prefabs"; define reusable subtrees with packed nodes.');
-	const nodesById: Record<string, PrefabNodeRecord> = {};
-	const childIdsById: Record<string, string[]> = {};
-	const parentIdById: Record<string, string | null> = {};
-
-	insertSubtree(prefab.root, null, nodesById, childIdsById, parentIdById);
-
-	const materials = collectMaterialDefinitions(nodesById);
-	return {
-		prefabId: prefab.id,
-		prefabName: prefab.name,
-        prefabs: collectPackedPrefabs({ nodesById, childIdsById }, inheritedDefinitions),
-		materials,
-		rootId: prefab.root.id,
-		nodesById,
-		childIdsById,
-		parentIdById,
-	};
+    const graph: PrefabGraph = { nodesById: {}, childIdsById: {}, parentIdById: {} };
+    const owners = new Set<string>();
+    insertSubtree(prefab.root, null, graph, owners);
+    const tree = { ...graph, rootId: prefab.root.id };
+    return {
+        ...tree,
+        prefabId: prefab.id,
+        prefabName: prefab.name,
+        prefabs: collectPackedPrefabs(graph, owners, inheritedDefinitions),
+        materials: collectMaterialDefinitions(tree),
+    };
 }
 
 export function denormalizePrefab(
@@ -282,12 +284,17 @@ export function denormalizePrefab(
 /** Build the runtime pool from authored packed subtrees. Placement transforms stay on their owner. */
 export function collectPackedPrefabs(
     state: Pick<PrefabState, 'nodesById' | 'childIdsById'>,
-    inherited: Record<string, Prefab> = {},
+    owners: ReadonlySet<string>,
     previous?: Record<string, Prefab>,
 ): Record<string, Prefab> | undefined {
-    const result = { ...inherited };
-    for (const node of Object.values(state.nodesById)) {
-        if (!node.packed) continue;
+    if (!owners.size) return previous && Object.keys(previous).length ? previous : undefined;
+    const result = { ...previous };
+    for (const id of owners) {
+        const node = state.nodesById[id];
+        if (!node?.packed) {
+            delete result[id];
+            continue;
+        }
         const root = denormalizeNode(node.id, state.nodesById, state.childIdsById);
         delete root.packed;
         delete root.hidden; delete root.disabled; delete root.locked;
@@ -379,41 +386,28 @@ export function packedReference(node: PrefabNodeRecord, prefabId = node.id): Pre
     return copy;
 }
 
-export function collectSubtreeIds(
-	id: string,
-	childIdsById: Record<string, string[]>,
-) {
-	const ids = [id];
-
-	for (const childId of childIdsById[id] ?? []) {
-		ids.push(...collectSubtreeIds(childId, childIdsById));
-	}
-
-	return ids;
+export function collectSubtreeIds(id: string, childIdsById: Record<string, string[]>) {
+    const ids: string[] = [];
+    function visit(id: string) {
+        ids.push(id);
+        for (const child of childIdsById[id] ?? []) visit(child);
+    }
+    visit(id);
+    return ids;
 }
 
-export function insertSubtree(
-	node: GameObject,
-	parentId: string | null,
-	nodesById: Record<string, PrefabNodeRecord>,
-	childIdsById: Record<string, string[]>,
-	parentIdById: Record<string, string | null>,
-) {
-	if (nodesById[node.id]) {
-		throw new Error(`Duplicate prefab node id: ${node.id}`);
-	}
-	const { children, ...nodeRecord } = node;
-	nodesById[node.id] = nodeRecord;
-	childIdsById[node.id] = children?.map((child) => child.id) ?? [];
-	parentIdById[node.id] = parentId;
-
-	children?.forEach((child) => {
-		insertSubtree(child, node.id, nodesById, childIdsById, parentIdById);
-	});
+export function insertSubtree(node: GameObject, parentId: string | null, graph: PrefabGraph, owners: Set<string>) {
+    const { children, ...record } = node;
+    if (graph.nodesById[node.id]) throw new Error(`Duplicate prefab node id: ${node.id}`);
+    if (node.packed) owners.add(node.id);
+    graph.nodesById[node.id] = record;
+    graph.childIdsById[node.id] = children?.map(child => child.id) ?? [];
+    graph.parentIdById[node.id] = parentId;
+    for (const child of children ?? []) insertSubtree(child, node.id, graph, owners);
 }
 
 /** Same-scene copies share named materials instead of defining them again. */
-export function cloneComponentsForDuplicate(components: PrefabNodeRecord['components']) {
+function cloneComponentsForDuplicate(components: PrefabNodeRecord['components']) {
     const copy = structuredClone(components);
     for (const component of Object.values(copy ?? {})) {
         if (component?.type !== 'Material' || !component.properties.name) continue;
@@ -422,42 +416,23 @@ export function cloneComponentsForDuplicate(components: PrefabNodeRecord['compon
     return copy;
 }
 
-export function cloneSubtree(
-	id: string,
-	parentId: string | null,
-	source: Pick<PrefabState, "nodesById" | "childIdsById">,
-	nodesById: Record<string, PrefabNodeRecord>,
-	childIdsById: Record<string, string[]>,
-	parentIdById: Record<string, string | null>,
-): string | null {
-	const originalNode = source.nodesById[id];
-	if (!originalNode) return null;
-
-	const clonedId = crypto.randomUUID();
-	const clonedNode: PrefabNodeRecord = {
-		...(originalNode.packed ? packedReference(originalNode) : { ...originalNode, components: cloneComponentsForDuplicate(originalNode.components) }),
-		id: clonedId,
-		name: `${originalNode.name ?? originalNode.id} Copy`,
-	};
-
-	nodesById[clonedId] = clonedNode;
-	parentIdById[clonedId] = parentId;
-
-	const clonedChildIds = (originalNode.packed ? [] : source.childIdsById[id] ?? [])
-		.map((childId) =>
-			cloneSubtree(
-				childId,
-				clonedId,
-				source,
-				nodesById,
-				childIdsById,
-				parentIdById,
-			),
-		)
-		.filter((childId): childId is string => Boolean(childId));
-
-	childIdsById[clonedId] = clonedChildIds;
-	return clonedId;
+/** Commands supply a deterministic root ID. Editor copies get fresh IDs and labels. */
+export function cloneSubtree(source: Pick<PrefabState, 'nodesById' | 'childIdsById'>, rootId: string, newId?: string) {
+    function copy(id: string): GameObject {
+        const node = source.nodesById[id];
+        const result: GameObject = node.packed
+            ? packedReference(node)
+            : { ...node, components: cloneComponentsForDuplicate(node.components) };
+        if (newId === undefined) {
+            result.id = crypto.randomUUID();
+            result.name = `${node.name ?? id} Copy`;
+        } else {
+            result.id = id === rootId ? newId : `${newId}/${id}`;
+        }
+        if (!node.packed && source.childIdsById[id].length) result.children = source.childIdsById[id].map(copy);
+        return result;
+    }
+    return copy(rootId);
 }
 
 export function isDescendant(

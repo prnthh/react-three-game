@@ -45,7 +45,7 @@ try {
         console.log('ok');
     `]).trim(), 'ok');
     writeFileSync(join(directory, 'consumer.mts'), `
-        import { evaluateSceneCommands, type Prefab, type SceneCommandBatch } from 'react-three-game/core';
+        import { createPrefabStore, evaluateSceneCommands, type Prefab, type SceneCommandBatch } from 'react-three-game/core';
         import { convert } from 'react-three-game/node';
         import { EditorSelection, registerEditorTool, registerEditorNodePreset, useEditorToolSession, attachPointerTool, NumberField, UnsettableField, type FieldDefinition, type ComponentEditorProps } from 'react-three-game/editor';
         import { useComponentActive, useGameEvent, type Component, type ComponentContext, usePrefab } from 'react-three-game/viewer';
@@ -98,6 +98,9 @@ try {
         }
         const bindPointer: typeof attachPointerTool = attachPointerTool;
         const input: Prefab = { root: { id: 'root' } };
+        const store = createPrefabStore(input);
+        store.getState().updateNode('root', node => ({ ...node, name: 'Edited' }));
+        store.subscribe(state => state.rootId, id => id.toUpperCase());
         const batch: SceneCommandBatch = { commands: [{ op: 'update', id: 'root', patch: { name: 'Edited' } }] };
         const result: Prefab = evaluateSceneCommands(input, batch).prefab;
         const bytes: Promise<ArrayBuffer> = convert(result, { from: 'scene', to: 'glb' });

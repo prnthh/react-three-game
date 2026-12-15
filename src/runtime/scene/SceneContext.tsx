@@ -1,11 +1,12 @@
+import { subscribeKey } from './subscriptions.js';
 import type { PrefabRegistry, PrefabApi, NodeComponentType } from '../../core/componentContext.js';
 export type { PrefabRegistry, PrefabApi, NodeComponentType } from '../../core/componentContext.js';
 import { useThree } from '@react-three/fiber';
-import { createContext, useCallback, useContext, useLayoutEffect, useMemo, useRef, useSyncExternalStore, type ReactNode } from "react";
+import { createContext, useCallback, useContext, useLayoutEffect, useMemo, useState, useSyncExternalStore, type PropsWithChildren, type ReactNode } from "react";
 import type { Object3D } from "three";
 import type { GameObject } from "../../core/types.js";
 import { createGameObjectHandle } from "./gameObject.js";
-import type { NodeInteractionHandlers } from "./usePointerEvents.js";
+import type { NodeInteractionHandlers } from "../../core/nodeInteractions.js";
 
 export enum PrefabEditorMode {
     Edit = "edit",
@@ -98,13 +99,7 @@ export function createNodeComponentRegistry(): NodeComponentRegistry {
             return snapshot as readonly SceneComponent<T>[];
         },
         subscribe(type, listener) {
-            const typeListeners = listeners.get(type) ?? new Set<() => void>();
-            typeListeners.add(listener);
-            listeners.set(type, typeListeners);
-            return () => {
-                typeListeners.delete(listener);
-                if (typeListeners.size === 0) listeners.delete(type);
-            };
+            return subscribeKey(listeners, type, listener);
         },
     };
 }
@@ -136,13 +131,7 @@ export function createPrefabRegistry(): PrefabRegistry {
             };
         },
         subscribeObject(id, listener) {
-            const nodeListeners = listeners.get(id) ?? new Set<() => void>();
-            nodeListeners.add(listener);
-            listeners.set(id, nodeListeners);
-            return () => {
-                nodeListeners.delete(listener);
-                if (nodeListeners.size === 0) listeners.delete(id);
-            };
+            return subscribeKey(listeners, id, listener);
         },
         getObject: id => objects.get(id)?.object ?? null,
     };
@@ -160,8 +149,7 @@ export const PrefabContext = createContext<PrefabApi | null>(null);
 export const NodeComponentContext = createContext<NodeComponentRegistry | null>(null);
 interface NodeStore {
     current: NodeApi;
-    published: NodeApi;
-    listeners: Set<() => void>;
+    notify(): void;
     subscribe(listener: () => void): () => void;
 }
 const NodeContext = createContext<NodeStore | null>(null);
@@ -261,47 +249,23 @@ export function useGameObject(nodeId?: string) {
     return useMemo(() => createGameObjectHandle(localId, prefix, prefab, components), [localId, prefix, prefab, components]);
 }
 
-export function NodeScope({
-    nodeId,
-    editMode,
-    isSelected,
-    nodeInteractionHandlers,
-    children,
-}: {
-    nodeId: string;
-    editMode?: boolean;
-    isSelected?: boolean;
-    nodeInteractionHandlers?: NodeInteractionHandlers;
-    children: ReactNode;
-}) {
-    const storeRef = useRef<NodeStore | null>(null);
-    if (!storeRef.current) {
-        const initial = { nodeId, editMode, isSelected, nodeInteractionHandlers };
+export function NodeScope({ nodeId, editMode, isSelected, nodeInteractionHandlers, children }: PropsWithChildren<NodeApi>) {
+    const value = useMemo(() => ({ nodeId, editMode, isSelected, nodeInteractionHandlers }),
+        [nodeId, editMode, isSelected, nodeInteractionHandlers]);
+    const [store] = useState<NodeStore>(() => {
         const listeners = new Set<() => void>();
-        storeRef.current = {
-            current: initial,
-            published: initial,
-            listeners,
+        return {
+            current: value,
             subscribe(listener) {
                 listeners.add(listener);
                 return () => { listeners.delete(listener); };
             },
+            notify() { listeners.forEach(listener => listener()); },
         };
-    }
-    const store = storeRef.current;
-    // Children rendered in this commit must read the new props; listeners are notified after commit.
-    const previous = store.current;
-    if (previous.nodeId !== nodeId || previous.editMode !== editMode || previous.isSelected !== isSelected ||
-        previous.nodeInteractionHandlers !== nodeInteractionHandlers) {
-        store.current = { nodeId, editMode, isSelected, nodeInteractionHandlers };
-    }
-    useLayoutEffect(() => {
-        if (store.published !== store.current) {
-            store.published = store.current;
-            store.listeners.forEach(listener => listener());
-        }
     });
-
+    // Views rendered now read the new props. Other selectors update after commit.
+    store.current = value;
+    useLayoutEffect(store.notify, [store, value]);
     return <NodeContext.Provider value={store}>{children}</NodeContext.Provider>;
 }
 

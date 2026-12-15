@@ -6,38 +6,46 @@ import type { WebGPURenderer } from 'three/webgpu';
 import { AssetBoundary } from '../assets/AssetBoundary.js';
 import { MeshInstanceProvider, useMeshInstanceRevision } from '../rendering/MeshInstanceProvider.js';
 import { compileInSlices } from '../rendering/compileInSlices.js';
-import { createPrefabStore } from '../../core/prefabStore.js';
 import type { PrefabState } from '../../core/prefab.js';
 import { PrefabRoot } from './PrefabRoot.js';
 import type { PrefabInstanceProps } from './PrefabInstance.js';
 import { PrefabEditorMode, SceneContext } from '../scene/SceneContext.js';
-import { readChunkSettings } from '../components/ChunkSettingsComponent.js';
+import { readInstanceSettings } from '../components/InstanceSettingsComponent.js';
 
-type InstanceContentProps = Pick<PrefabInstanceProps, 'id' | 'basePath' | 'onStatus' | 'children'> & {
-    document?: PrefabState;
+type InstanceContentProps = Pick<PrefabInstanceProps, 'id' | 'basePath' | 'onStatus' | 'children' | 'static'> & {
+    document: PrefabState;
+    enabledDuringCompile?: boolean;
+    yieldBeforeFirstSlice?: boolean;
 };
 
-export function PreparedPrefabInstance({ streamGroup, static: isStatic = !!streamGroup, ...props }:
-    InstanceContentProps & { streamGroup?: PlacementGroup; static?: boolean }) {
-    const container = useMemo(() => streamGroup ?? (isStatic ? new PlacementGroup() : new Group()), [streamGroup, isStatic]);
+export function PreparedPrefabInstance({ group, batchCellSize, ...props }: InstanceContentProps & {
+    group?: Group;
+    /** Pass null to batch across the entire placement. */
+    batchCellSize?: number | null;
+}) {
+    const container = useMemo(() => {
+        if (group) return group;
+        if (!props.static) return new Group();
+        const placement = new PlacementGroup();
+        placement.matrixAutoUpdate = false;
+        return placement;
+    }, [group, props.static]);
     const parentScene = useContext(SceneContext);
-    // A streamed cell is already bounded. Keep neighboring meshes in one batch.
-    const rootSettings = !streamGroup && !parentScene && props.document ? readChunkSettings(props.document.nodesById[props.document.rootId]) : null;
-    const cellSize = streamGroup ? null : rootSettings?.batchCellSize;
+    const cellSize = batchCellSize === undefined && !parentScene
+        ? readInstanceSettings(props.document.nodesById[props.document.rootId])?.batchCellSize : batchCellSize;
     const editing = parentScene?.mode === PrefabEditorMode.Edit;
-    return <primitive object={container} matrixAutoUpdate={!isStatic || !!streamGroup} visible={false} dispose={null}>
-        <MeshInstanceProvider isolated static={isStatic && !editing} spatialCellSize={cellSize}>
+    return <primitive object={container} visible={false} dispose={null}>
+        <MeshInstanceProvider isolated static={props.static && !editing} spatialCellSize={cellSize}>
             <AssetBoundary atomic onError={error => props.onStatus?.({ phase: 'error', error })}>
-                <InstanceView {...props} container={container} streamed={!!streamGroup} editing={editing} />
+                <InstanceView {...props} container={container} editing={editing} />
             </AssetBoundary>
         </MeshInstanceProvider>
     </primitive>;
 }
 
 function InstanceView({
-    id, basePath, children, document, streamed, onStatus, container, editing,
-}: InstanceContentProps & { container: Group; streamed: boolean; editing: boolean }) {
-    const store = useMemo(() => document && createPrefabStore(document), [document]);
+    id, basePath, children, document, static: isStatic, enabledDuringCompile, yieldBeforeFirstSlice, onStatus, container, editing,
+}: InstanceContentProps & { container: Group; editing: boolean }) {
     const [compiled, setCompiled] = useState(false);
     const gl = useThree(state => state.gl);
     const camera = useThree(state => state.camera);
@@ -45,8 +53,8 @@ function InstanceView({
     const invalidate = useThree(state => state.invalidate);
     const revision = useMeshInstanceRevision(!compiled);
     useLayoutEffect(() => {
-        if (compiled && !editing && container instanceof PlacementGroup) return container.sleep();
-    }, [compiled, editing, container]);
+        if (compiled && isStatic && !editing && container instanceof PlacementGroup) return container.sleep();
+    }, [compiled, isStatic, editing, container]);
     const report = useRef(onStatus);
     report.current = onStatus;
 
@@ -57,8 +65,7 @@ function InstanceView({
         report.current?.({ phase: 'compiling' });
         void compileInSlices(gl as unknown as WebGPURenderer, container, camera, scene, {
             signal: controller.signal,
-            // Streamed cells have already waited for a frame to build their batches.
-            yieldBeforeFirstSlice: !streamed,
+            yieldBeforeFirstSlice,
         }).then(() => {
             if (controller.signal.aborted) return;
             setCompiled(true);
@@ -66,14 +73,13 @@ function InstanceView({
             if (!controller.signal.aborted) report.current?.({ phase: 'error', error });
         });
         return () => controller.abort();
-    }, [camera, compiled, container, gl, document, revision, scene, streamed]);
+    }, [camera, compiled, container, gl, document, revision, scene, yieldBeforeFirstSlice]);
 
     useEffect(() => {
         container.visible = compiled;
         invalidate();
         if (compiled) report.current?.({ phase: 'active' });
-    }, [compiled, container, invalidate]);
+    }, [compiled, container, invalidate, document]);
 
-    if (!store) return children;
-    return <PrefabRoot id={id} store={store} basePath={basePath} enabled={streamed || compiled}>{children}</PrefabRoot>;
+    return <PrefabRoot id={id} data={document} basePath={basePath} enabled={compiled || !!enabledDuringCompile}>{children}</PrefabRoot>;
 }

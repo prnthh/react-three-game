@@ -140,3 +140,14 @@ test('explicit component constraints are enforced by document edits while data c
         id: 'conflict', components: { a: { type: 'ConstraintOwner', properties: {} }, b: { type: 'ConstraintCompetitor', properties: {} } },
     } }), /exclusive group/);
 });
+
+test('transform commands follow the component type even when a material uses the transform key', () => {
+    const material = { type: 'Material', properties: { name: 'wall' } };
+    const prefab = { root: { id: 'world', components: { transform: material, pose: transform([1, 2, 3]) } } };
+    const command = { op: 'transform', id: 'world', position: [7, 8, 9] };
+    const { root } = run(prefab, command).prefab;
+    assert.deepEqual(root.components.transform, material);
+    assert.deepEqual(root.components.pose.properties.position, command.position);
+    delete prefab.root.components.pose;
+    assert.throws(() => run(prefab, command), /key is already in use/);
+});

@@ -8,8 +8,8 @@ import { materialTextureDependencies, type AssetDependency, type ComponentDepend
 export interface PrefabPreparationOptions {
     basePath?: string;
     signal?: AbortSignal;
-    /** Let streamed material views request their textures when their cell mounts. */
-    deferMaterialTextures?: (root: PrefabState) => boolean;
+    /** Let material views request textures on mount. */
+    deferMaterialTextures?: boolean;
 }
 export interface PrefabPreparationRuntime {
     getComponent(name: string): Component | undefined;
@@ -29,6 +29,7 @@ function documentDependencies(document: PrefabState, runtime: PrefabPreparationR
     if (cached?.version === version && cached[mode]) return cached[mode];
 
     const unique = new Map<string, Dependency>();
+    const namedMaterials = new Set<string>();
     for (const node of Object.values(document.nodesById)) {
         for (const component of Object.values(node.components ?? {})) {
             if (!component) continue;
@@ -36,8 +37,16 @@ function documentDependencies(document: PrefabState, runtime: PrefabPreparationR
             if (!definition) throw new Error(`Unknown component "${component.type}" in ${source}, node "${node.id}"`);
             if (!definition.dependencies && component.type !== 'PrefabRef') continue;
             const defer = deferTextures && component.type === 'Material';
-            if (defer && definition.dependencies === materialTextureDependencies) continue;
-            const properties = resolveComponentProperties(definition, component.properties);
+            let properties = component.properties;
+            if (component.type === 'Material' && definition.dependencies === materialTextureDependencies) {
+                if (defer) continue;
+                const { name } = properties;
+                if (name) {
+                    if (namedMaterials.has(name) || !Object.hasOwn(document.materials, name)) continue;
+                    namedMaterials.add(name);
+                    properties = document.materials[name];
+                }
+            } else properties = resolveComponentProperties(definition, properties);
             if (component.type === 'PrefabRef' && properties.prefabId) {
                 unique.set('inline:' + properties.prefabId, { kind: 'inline', path: properties.prefabId });
             }
@@ -59,7 +68,7 @@ function documentDependencies(document: PrefabState, runtime: PrefabPreparationR
 export async function preparePrefab(
     runtime: PrefabPreparationRuntime,
     path: string | PrefabState,
-    { basePath = '', signal, deferMaterialTextures }: PrefabPreparationOptions = {},
+    { basePath = '', signal, deferMaterialTextures = false }: PrefabPreparationOptions = {},
 ): Promise<PrefabState> {
     type Source = string | Prefab | PrefabState;
     const assets = new Map<string, Promise<unknown>>();
@@ -90,13 +99,12 @@ export async function preparePrefab(
         signal?.throwIfAborted();
         const root = typeof rootSource === 'string' ? await runtime.loadDocument(rootSource) : rootSource;
         enqueue(rootSource, root);
-        const deferTextures = deferMaterialTextures?.(root);
         while (queue.length) {
             await Promise.all(queue.splice(0).map(async ({ source, ready }) => {
                 const document = await ready;
                 signal?.throwIfAborted();
                 const references = edges.get(source)!;
-                for (const dep of documentDependencies(document, runtime, !!deferTextures, describe(source))) {
+                for (const dep of documentDependencies(document, runtime, deferMaterialTextures, describe(source))) {
                     if (dep.kind === 'inline') {
                         const inline = resolveInlinePrefab(document, dep.path);
                         const next = document.prefabs![dep.path];

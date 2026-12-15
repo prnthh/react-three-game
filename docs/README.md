@@ -1,87 +1,32 @@
-# Rendering and authoring examples
+# Run the examples
 
-Start with the [inline prefab walkthrough](../README.md#1-render-an-inline-prefab):
-render a cube, edit it, pack copies, add behavior, then save. For browser-driven
-scene edits, follow the [Scene API guide](public/editor-scene-for-agents.md).
+From the repository root run `npm ci`, then `npm run dev`. Open the local URL printed by Next.js in a WebGPU browser.
 
-These routes are host applications built with React Three Game. Their game loops,
-controllers, world layout and narrative policies live in each demo's source.
-The library supplies shared loading and residency mechanisms.
+[First scene](../README.md) · [API and source map](ARCHITECTURE.md) · [Scene API](public/editor-scene-for-agents.md)
 
-Run `npm run dev` from the repository root. The docs webpack configuration resolves library imports to source; `npm run build` builds the published library. Verify production with `npm --prefix docs run build`.
+Start with `/viewer` and `/demo/customcomponent`. Both render [the same prefab](app/demo/customcomponent/scene.ts). In the editor, select **Box · Y**, change **Rotation Speed**, then press **Play**.
 
-Demo behavior, scene fixtures, and executable documentation examples are tested in
-`docs/tests`. Run `npm test --workspace docs` from the repository root, or `npm test`
-from this directory. Library regressions belong in the root `tests` directories.
+| Local route | Example source | What to try |
+| --- | --- | --- |
+| `/viewer` | [GameCanvas and PrefabRoot](app/viewer/page.tsx) | Orbit the animated scene. |
+| `/editor` | [Editor provider, scene and panel](app/editor/page.tsx) | Edit the starter cube. [Loading and saving](app/editor/README.md) |
+| `/demo/customcomponent` | [Component registration](app/demo/customcomponent/page.tsx) | Compare [Rotator](app/demo/customcomponent/components/RotatorComponent.tsx) in Edit and Play. |
+| `/demo/assetviewer` | [Asset manifest and previews](app/demo/assetviewer/page.tsx) | Select a model or texture to preview it in the shared canvas. |
+| `/demo/musicvideo` | [Cutscene director](app/demo/musicvideo/page.tsx) | Press Play to run the [timeline](app/demo/musicvideo/README.md) with audio. |
+| `/demo/stage` | [Game events and scene changes](app/demo/stage/page.tsx) | Click to move or start dialogue in Detective Oni. |
+| `/demo/terrain` | [Terrain and physics](app/demo/terrain/page.tsx) | Select a landscape tile and [paint its materials](app/demo/terrain/README.md). |
+| `/demo/village` | [Custom inspector and physics](app/demo/village/page.tsx) | Inspect a building or press Play to walk around. |
+| `/demo/grassworld` | [Streamed terrain](app/demo/grassworld/page.tsx) | Move the ball to shift the [terrain window](app/demo/grassworld/README.md). |
+| `/demo/fps` | [Gameplay components](app/demo/fps/page.tsx) | Choose Edit Map to open the [map editor](app/demo/fps/editor/page.tsx). |
+| `/demo/killbox` | [External prefab references](app/demo/killbox/page.tsx) | Inspect the player prefab and switch to Play. |
+| `/demo/parkour?debug` | [Gameplay profiling](app/demo/parkour/page.tsx) | [Record and replay a run](app/demo/parkour/README.md#benchmarking-a-run). |
+| `/?debug` | [City streaming](app/components/city/CityStream.tsx) | Watch tile loads on the performance graph. |
+| `/demo/frozen-yard?debug` | [Model preparation and skinned meshes](app/demo/frozen-yard/page.tsx) | Pause the walkers and toggle the walking area. |
 
-The Examples menu goes from viewing and components to physics, gameplay and streaming.
-Keep short game-system connections inline when that makes
-the example easier to copy. Extract behavior when it becomes useful across scenes.
-Components stay in the demo that owns them and may be imported by other demos.
+To add the [lazy performance graph](app/components/useDemoPerf.tsx), call `const perf = useDemoPerf(enabled)`. Render `{perf.sampler}` inside the canvas and `{perf.overlay}` in the surrounding DOM. Use `perf.graph` for a custom panel.
 
-| Demo | Pattern |
-| --- | --- |
-| [Viewer](app/viewer/page.tsx) | A Rotator scene shared with the component editor. |
-| [Asset Viewer](app/demo/assetviewer/page.tsx) | Browse the shared asset manifest, with loading and error states. |
-| [Custom Component](app/demo/customcomponent/page.tsx) | Minimal scene shared with Viewer; Rotator and Squish are registered for editing. |
-| [Village](app/demo/village/page.tsx) | Two villages on a terrain road with enterable buildings. Box3D drives the player, terrain collision, pushable props, and jointed ragdolls. |
-| [Parkour](app/demo/parkour/page.tsx) | Concrete passage course with local lighting, player movement and procedural concrete. |
-| [Point n Click](app/demo/stage/page.tsx) | Inline interaction/dialogue/transition flow; shared component registration with its editor. |
-| [Relay Yard FPS](app/demo/fps/page.tsx) | Authored map and gameplay prefabs, authoritative simulation, snapshot-driven views and replay; includes a map editor. |
-| [Terrain workshop](app/demo/terrain/page.tsx) | Registered painting tools, demo-owned player controls and an explicit terrain collider budget. |
-| [Killbox FPS](app/demo/killbox/page.tsx) | Player, NPC and weapon-system integration. The page composes its gameplay systems. |
-| [Streamed World](app/demo/grassworld/README.md) | Terrain windows, colliders, vegetation and a reusable water component. |
+CPU and GPU are sampled. Pink shows the largest frame interval per sample. Purple spans come from `performance.measure('RTG …', { start })` and city tile loads. Record a reload in Chrome Performance to compare these spans with the main thread. The first frame callback can precede asset readiness.
 
+To edit the city, open `/editor?map=/prefabs/brutalist-city/game-level.json`.
 
-Also available: [general editor](app/editor/page.tsx),
-[home city composition](app/components/DemoApp.tsx), and the [Scene API guide](public/editor-scene-for-agents.md).
-
-The home viewer loads [the authored Sector 09 prefab](public/prefabs/brutalist-city/game-level.json). Its demo-owned
-[`DistrictRoute`](app/components/DistrictRouteComponent.tsx) defines the
-three-district route. Traveling down the boulevard takes you from Sector 09 through the East Bank Waterworks and Winter Garden Conservatory before the route repeats. Each new district loads from its own prefab URL. The camera district and its two neighbors stay resident. Crossing a boundary replaces one district. The library supplies authored lighting and
-[spatial culling](PREFABS.md#automatically-stream-static-scenery). Edit and
-save the home scene and its standalone kit prefabs directly.
-
-Open [the home demo in debug mode](http://localhost:3000/?debug) and filter the
-Chrome console for `[city-profile]`. Each active one-second interval emits a JSON
-record with ready cell counts by tile, the slowest cell’s elapsed time and the
-longest browser-reported long animation frame. Zero means none reached the
-browser’s 50 ms threshold. Null means the browser lacks that measurement.
-`tileActivations` gives the tile coordinate and elapsed milliseconds from placement
-loading to activation, including dependency discovery, partitioning and the wait
-for its first ready cell. A prefab with no cells activates when its resident content is ready.
-The Perf button independently enables the live graph. The
-[parkour benchmark](app/demo/parkour/README.md#benchmarking-a-run) uses the same
-frame interval measurements and adds live and replay simulation timing.
-
-For per-cell details,
-see `City cell` entries in Chrome DevTools’ Performance **Timings** track.
-Each entry identifies its tile and cell and shows the elapsed time for mounting and shader warmup.
-
-Author small scenes inline. Pack assemblies for repetition within a scene; export
-a separate prefab file when sharing across scenes. Saved demo documents live in
-`public/prefabs` and can be edited directly.
-
-Keep specialized demo components under their demo. Interior mapping and the parkour controller register their own components.
-
-See the [documentation map](ARCHITECTURE.md#documentation-map) for library guides.
-Demo-specific setup and implementation notes belong beside each demo.
-
-## Asset catalog
-
-Asset pickers and `scene.assets()` read `public/manifest.json` relative to the
-host's `basePath`. After adding assets, run
-`npm run generate-manifests --workspace docs` from the repository root. See
-[prefab directory conventions](public/prefabs/README.md) for saved scenes and
-[asset preview integration](editor-systems.md#asset-previews) for custom hosts.
-
-## Headless export
-
-```sh
-npm i -g react-three-game
-rtg convert public/prefabs/brutalist-city/brutalist-skywalk.json skywalk.glb public
-rtg convert skywalk.glb skywalk.json
-```
-
-Run from `docs/`. The commands specify the input, output, and public asset directory.
-See the [CLI walkthrough](../README.md#node-cli) for document edits.
+Run `npm test` for library and demo tests, `npm run test:package` for the published API and CLI, or `npm run build --workspace docs` to build the examples.

@@ -24,8 +24,6 @@ function RotatorView({ properties, enabled, children }: ComponentViewProps<Rotat
         const object = objectRef.transform;
         if (!active || !object) return;
 
-        const speed = properties.speed;
-        const axis = properties.axis;
         object.rotation[axis] += delta * speed;
     });
 

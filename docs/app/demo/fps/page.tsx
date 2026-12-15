@@ -4,8 +4,8 @@ import { blocks } from "./shared/world";
 import { memo, Suspense, useEffect, useRef, useState, useCallback, useMemo } from "react";
 import { Group } from "three";
 import { idleCommand, pressAimOrSprint, LIMIT, HEALTH_RULES } from "./shared/protocol";
-import { FrameSampler, type FrameSample } from "../../components/FrameSampler";
-import { FrameGraph, windowMs } from "../../components/FrameGraph";
+import type { FrameSample } from "../../components/FrameSampler";
+import { useDemoPerf } from "../../components/useDemoPerf";
 import { BenchmarkSession, readInputTape, type RunStats } from "./benchmark";
 import { KillcamSession, type SessionRecording } from "./session";
 import { SpatialAudio } from "./audio";
@@ -62,11 +62,8 @@ export default function FPSPage() {
   const [result, setResult] = useState<RunStats | null>(null);
   const [saving, setSaving] = useState(false);
   const [savedTick, setSavedTick] = useState<number | null>(null);
-  const [samples, setSamples] = useState<FrameSample[]>([]);
-  const sample = useCallback((next: FrameSample) => {
-    bench?.sampleRender(next);
-    setSamples(prev => [...prev.filter(p => p.time > next.time - windowMs), next]);
-  }, [bench]);
+  const sample = useCallback((next: FrameSample) => bench?.sampleRender(next), [bench]);
+  const perf = useDemoPerf(!!bench && playing, sample);
   const onHud = useCallback(() => setFrame(n => n + 1), []);
   const runtime = bench ?? live;
   const match = runtime.state;
@@ -230,7 +227,7 @@ export default function FPSPage() {
   const runProfile = () => {
     if (!loaded) return;
     enableAudio();
-    setSamples([]); setResult(null); setBench(new BenchmarkSession(loaded.tape)); setPlaying(true);
+    setResult(null); setBench(new BenchmarkSession(loaded.tape)); setPlaying(true);
   };
   useEffect(() => {
     if (!started) return;
@@ -251,7 +248,7 @@ export default function FPSPage() {
   return (
     <main className={`fps${touchControls ? " fps-touch-mode" : ""}`} ref={host} onContextMenu={(e) => e.preventDefault()}>
       <GameCanvas>
-        {bench && playing && <FrameSampler onSample={sample} />}
+        {perf.sampler}
         <Suspense fallback={null}>
           <FPSScene
             runtime={runtime}
@@ -348,7 +345,7 @@ export default function FPSPage() {
       {playing && !profile && touchControls && !runtime.killcam && <TouchControls input={input} onPause={() => setPlaying(false)} />}
       {bench && playing && <aside className="fps-perf-live">
         <strong>{bench.currentFps.toFixed(0)} FPS</strong> · Tick {bench.state.tick} / {bench.clip.commands.length}
-        <FrameGraph samples={samples} />
+        {perf.graph}
       </aside>}
       {!playing && profile && <div className="fps-menu"><section>
         <h2>Replay profiler</h2>

@@ -190,3 +190,53 @@ test('asset loading shares URL resources, isolates replacements, and preserves r
     assert.equal(loads.sound, 1);
     assert.deepEqual(bridged, [['/sound.wav', sound]], 'the audio bridge receives the replacement once');
 });
+
+test('cleanup after clearing events cannot unsubscribe a new registration of the same callback', () => {
+    const events = createGameEvents();
+    let calls = 0;
+    const listener = () => calls++;
+    const stale = events.on('move', listener);
+    events.clear();
+    const release = events.on('move', listener);
+    stale();
+    events.emit('move');
+    assert.equal(calls, 1);
+    release();
+    assert.equal(events.hasListeners('move'), false);
+});
+
+test('editing a nested reference updates its copies without resetting the containing placements', async t => {
+    const { extend } = await import('@react-three/fiber');
+    const { Group } = await import('three');
+    const { registerComponent } = await import('../../src/core/ComponentRegistry.ts');
+    const { PrefabRoot, registerBuiltInComponents, usePrefabStoreApi } = await import('../../src/viewer/index.ts');
+    registerBuiltInComponents();
+    extend({ Group });
+    const stores = new Set();
+    registerComponent({ name: 'PlacementProbe', slot: 'leaf', properties: {}, View() {
+        stores.add(usePrefabStoreApi());
+        return null;
+    } });
+    const ref = prefabId => ({ type: 'PrefabRef', properties: { prefabId } });
+    const probe = { type: 'PlacementProbe', properties: {} };
+    const data = { root: { id: 'world', children: [
+        { id: 'leaf', packed: true, components: { probe } },
+        { id: 'branch', packed: true, components: { probe, leaf: ref('leaf') } },
+        { id: 'copy', components: { branch: ref('branch') } },
+    ] } };
+    const store = createPrefabStore(structuredClone(data));
+    const { render, act } = await renderFixture(t);
+    await render(createElement(PrefabRoot, { store }));
+    const placements = id => [...stores].map(s => s.getState()).filter(s => s.rootId === id);
+    const [branch] = placements('branch');
+    await act(async () => branch.updateNode('branch', n => ({ ...n, name: 'local' })));
+    const [local] = placements('branch');
+    for (const name of ['one', 'two']) {
+        data.root.children[0].name = name;
+        await act(async () => store.getState().replacePrefab(structuredClone(data)));
+        assert.deepEqual(placements('leaf').map(s => s.nodesById.leaf.name), [name, name]);
+        assert.equal(placements('branch')[0], local);
+        await render(createElement(PrefabRoot, { store, enabled: name === 'two' }));
+        assert.equal(placements('branch')[0].nodesById.branch.name, 'local');
+    }
+});

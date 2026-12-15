@@ -31,7 +31,7 @@ test('authored render settings override only specified fields and restore their 
 
 test('sky, probe and render settings use ordinary discovery, command validation and JSON round trips', () => {
     const original = { root: { id: 'root' } };
-    const commands = ['RenderSettings', 'Sky', 'DiffuseLightProbe', 'PostProcessing', 'ChunkSettings'].map((type, i) => ({ op: 'component', id: 'root', key: `c${i}`, component: { type, properties: {} } }));
+    const commands = ['RenderSettings', 'Sky', 'DiffuseLightProbe', 'PostProcessing', 'InstanceSettings'].map((type, i) => ({ op: 'component', id: 'root', key: `c${i}`, component: { type, properties: {} } }));
     const edited = evaluateSceneCommands(original, { commands });
     assert.equal(JSON.parse(JSON.stringify(edited.prefab)).root.components.c0.type, 'RenderSettings');
     assert.ok(getComponent('Sky').properties.turbidity);
@@ -79,7 +79,7 @@ test('sky uniform edits invalidate static environment capture without replacing 
     t.after(async () => { await act(async () => root.unmount()); });
     let store;
     const render = (turbidity, cloudCoverage) => act(async () => { store = root.render(h(SkyComponent.View, {
-        properties: resolveComponentProperties(SkyComponent, { turbidity, cloudCoverage }), enabled: true,
+        properties: resolveComponentProperties(SkyComponent, { turbidity, cloudCoverage, sunPosition: [0, turbidity, 5], size: 500, sunDisc: false }), enabled: true,
     })); });
     await render(8);
     const sky = store.getState().scene.children.find(object => object.isSkyMesh);
@@ -88,6 +88,9 @@ test('sky uniform edits invalidate static environment capture without replacing 
     await render(12, 0.2);
     assert.equal(store.getState().scene.children.find(object => object.isSkyMesh), sky);
     assert.equal(sky.material, material);
+    assert.deepEqual(sky.sunPosition.value.toArray(), [0, 12, 5]);
+    assert.deepEqual(sky.scale.toArray(), [500, 500, 500]);
+    assert.equal(sky.showSunDisc.value, 0);
     assert.equal(sky.turbidity.value, 12);
     assert.equal(sky.cloudCoverage.value, 0.2);
     assert.equal(sky.userData.environmentVersion, revision + 1);
@@ -187,17 +190,17 @@ test('scene root settings are explicit, live-editable and inherited without appl
 });
 
 test('scene-scope components are discoverable and edits reject child placement or duplicate owners', () => {
-    const { scope } = getComponent('ChunkSettings');
+    const { scope } = getComponent('InstanceSettings');
     assert.equal(scope, 'scene');
     const prefab = { root: { id: 'root', children: [{ id: 'child' }] } };
-    assert.throws(() => evaluateSceneCommands(prefab, { commands: [{ op: 'component', id: 'child', key: 'chunking', component: { type: 'ChunkSettings', properties: {} } }] }), /scene root/);
-    assert.throws(() => evaluateSceneCommands(prefab, { commands: [{ op: 'component', id: 'root', key: 'a', component: { type: 'ChunkSettings', properties: {} } },
-        { op: 'component', id: 'root', key: 'b', component: { type: 'ChunkSettings', properties: {} } }] }), /exclusive group/);
-    const replacement = { id: 'new-root', components: { chunking: { type: 'ChunkSettings', properties: {} } } };
+    assert.throws(() => evaluateSceneCommands(prefab, { commands: [{ op: 'component', id: 'child', key: 'instances', component: { type: 'InstanceSettings', properties: {} } }] }), /scene root/);
+    assert.throws(() => evaluateSceneCommands(prefab, { commands: [{ op: 'component', id: 'root', key: 'a', component: { type: 'InstanceSettings', properties: {} } },
+        { op: 'component', id: 'root', key: 'b', component: { type: 'InstanceSettings', properties: {} } }] }), /exclusive group/);
+    const replacement = { id: 'new-root', components: { instances: { type: 'InstanceSettings', properties: {} } } };
     assert.equal(evaluateSceneCommands(prefab, { commands: [{ op: 'replaceNode', id: 'root', node: replacement }] }).prefab.root.id, 'new-root');
 });
 
-test('root chunk settings reconfigure the real mesh grid and restore its default when removed', async t => {
+test('root instance settings reconfigure the real mesh grid and restore its default when removed', async t => {
     const { act, createElement: h, useRef } = await import('react');
     const { createRoot, extend } = await import('@react-three/fiber');
     const { Group, Mesh, BoxGeometry, MeshBasicMaterial } = await import('three');
@@ -205,21 +208,19 @@ test('root chunk settings reconfigure the real mesh grid and restore its default
     const { normalizePrefab } = await import('../../src/core/prefab.ts');
     const { PrefabRoot } = await import('../../src/runtime/prefabs/PrefabRoot.tsx');
     const { registerComponent } = await import('../../src/core/ComponentRegistry.ts');
-    const { useGameObject } = await import('../../src/runtime/scene/SceneContext.tsx');
     const { useMeshInstanceRegistration } = await import('../../src/runtime/rendering/MeshInstanceProvider.tsx');
     extend({ Group }); globalThis.IS_REACT_ACT_ENVIRONMENT = true;
     const geometry = new BoxGeometry(), material = new MeshBasicMaterial();
-    geometry.userData.prefabGeometrySignature = 'root-chunk-grid';
-    registerComponent({ name: 'ChunkGridSource', properties: {}, View() {
-        const mesh = useRef(new Mesh(geometry, material)), { id } = useGameObject();
-        useMeshInstanceRegistration(id, mesh, true); return h('primitive', { object: mesh.current });
+    registerComponent({ name: 'InstanceGridSource', properties: {}, View() {
+        const mesh = useRef(new Mesh(geometry, material));
+        useMeshInstanceRegistration(mesh, true); return h('primitive', { object: mesh.current });
     } });
     const canvas = { width: 100, height: 100, style: {}, addEventListener() {}, removeEventListener() {} };
     const root = createRoot(canvas);
     await root.configure({ gl: { render() {}, setSize() {}, setPixelRatio() {}, domElement: canvas }, size: { width: 100, height: 100, top: 0, left: 0 }, frameloop: 'never' });
     t.after(async () => { await act(async () => root.unmount()); geometry.dispose(); material.dispose(); });
-    const children = [0, 30].map((x, i) => ({ id: `mesh-${i}`, components: { source: { type: 'ChunkGridSource', properties: {} }, transform: { type: 'Transform', properties: { position: [x, 0, 0] } } } }));
-    const data = size => ({ root: { id: 'root', components: size ? { chunks: { type: 'ChunkSettings', properties: { batchCellSize: size } } } : {}, children } });
+    const children = [0, 30].map((x, i) => ({ id: `mesh-${i}`, components: { source: { type: 'InstanceGridSource', properties: {} }, transform: { type: 'Transform', properties: { position: [x, 0, 0] } } } }));
+    const data = size => ({ root: { id: 'root', components: size ? { chunks: { type: 'InstanceSettings', properties: { batchCellSize: size } } } : {}, children } });
     const store = createPrefabStore(data(10)); let state;
     await act(async () => { state = root.render(h(PrefabRoot, { store })); state.getState().advance(1, false); });
     const batches = () => { const found = []; state.getState().scene.traverse(o => { if (o.isInstancedMesh) found.push(o); }); return found; };
@@ -305,6 +306,13 @@ test('declarative fog restores the host scene and probe edits preserve the light
     await act(async () => root.render(h(PrefabRoot, { store })));
     assert.equal(scene.fog.color.getHexString(), 'abcdef');
     assert.equal(scene.fog.far, 80);
+    const fog = scene.fog;
+    await act(async () => store.getState().updateNode('fog', node => ({ ...node, components: {
+        fog: { type: 'Fog', properties: { color: '#abcdef', near: 10, far: 120 } },
+    } })));
+    assert.equal(scene.fog, fog);
+    assert.equal(fog.near, 10);
+    assert.equal(fog.far, 120);
     let probe;
     scene.traverse(object => { if (object.isLightProbe) probe = object; });
     assert.ok(probe);
@@ -378,4 +386,121 @@ test('capped and uncapped canvases share one pair of global effects per display 
         await Promise.resolve();
         assert.equal(counts[0], previous + 1 + i);
     }
+});
+
+test('live Environment edits preserve the scene binding, capture children and unrelated meshes', async t => {
+    const { act, createElement: h, useLayoutEffect } = await import('react');
+    const { createRoot, extend, useThree } = await import('@react-three/fiber');
+    const { CubeCamera, Group, Mesh, Scene, Texture } = await import('three');
+    const { PrefabRoot, registerComponent } = await import('../../src/viewer/index.ts');
+    extend({ Group, Mesh });
+    globalThis.IS_REACT_ACT_ENVIRONMENT = true;
+    const scene = new Scene(), original = new Texture(), background = new Texture();
+    scene.background = background;
+    scene.environmentIntensity = 0.4;
+    let map = original, worldRenders = 0, mounts = 0, captureScene;
+    const writes = [];
+    Object.defineProperty(scene, 'environment', {
+        get: () => map, set: value => { writes.push(value); map = value; },
+    });
+    registerComponent({ name: 'EnvironmentIdentityProbe', slot: 'leaf', properties: {}, View() {
+        const current = useThree(state => state.scene);
+        if (current === scene) worldRenders++;
+        else captureScene = current;
+        useLayoutEffect(() => { mounts++; }, []);
+        return null;
+    } });
+    const { AssetCacheContext, createAssetCache } = await import('../../src/runtime/assets/assetCache.ts');
+    const pending = Promise.withResolvers();
+    const cache = createAssetCache({ texture: () => pending.promise });
+    t.after(() => cache.dispose());
+    const capture = t.mock.method(CubeCamera.prototype, 'update', () => {});
+    const canvas = { width: 100, height: 100, style: {}, addEventListener() {}, removeEventListener() {} };
+    const root = createRoot(canvas);
+    await root.configure({ scene, gl: { render() {}, setSize() {}, setPixelRatio() {}, domElement: canvas },
+        size: { width: 100, height: 100, top: 0, left: 0 }, frameloop: 'never' });
+    t.after(async () => { await act(async () => root.unmount()); });
+    const probe = { type: 'EnvironmentIdentityProbe', properties: {} };
+    const settings = { intensity: 1, resolution: 128 };
+    const skyProps = { turbidity: 5 };
+    const image = { materialType: 'basic', side: 'BackSide' };
+    const data = { root: { id: 'root', children: [
+        { id: 'env', name: 'env', components: { lighting: { type: 'Environment', properties: settings } },
+            children: [
+                { id: 'sky', components: { probe, sky: { type: 'Sky', properties: skyProps } } },
+                { id: 'sphere', name: 'sphere', components: {
+                    shape: { type: 'Geometry', properties: { geometryType: 'sphere' } },
+                    surface: { type: 'Material', properties: image },
+                } },
+            ] },
+        { id: 'world', name: 'world', components: { probe, shape: { type: 'Geometry', properties: {} } } },
+    ] } };
+    let store, frame = 0;
+    async function show() {
+        await act(async () => { store = root.render(h(AssetCacheContext.Provider, { value: cache },
+            h(PrefabRoot, { data: structuredClone(data) }))); });
+        await act(async () => store.getState().advance(++frame, false));
+    }
+    await show();
+    const texture = scene.environment, env = scene.getObjectByName('env');
+    const sky = captureScene.getObjectByProperty('isSkyMesh', true);
+    const world = scene.getObjectByName('world').children.find(o => o.isMesh);
+    assert.ok(texture?.isCubeTexture && sky && world);
+    assert.equal(capture.mock.callCount(), 1);
+    writes.length = 0;
+    Object.assign(settings, { intensity: 2, environmentRotation: [0, 1, 0], background: false });
+    await show();
+    assert.equal(scene.environmentIntensity, 2);
+    assert.equal(scene.environmentRotation.y, 1);
+    assert.equal(scene.background, background);
+    assert.equal(writes.length, 0, 'do not detach and reattach the same map');
+    assert.equal(capture.mock.callCount(), 1);
+    settings.background = true;
+    skyProps.turbidity = 9;
+    await show();
+    await show();
+    assert.equal(scene.background, texture);
+    assert.equal(scene.environment, texture);
+    assert.equal(sky.turbidity.value, 9);
+    assert.equal(capture.mock.callCount(), 2);
+    settings.resolution = 256;
+    await show();
+    assert.equal(writes.length, 1, 'swap directly to the resized map');
+    assert.equal(scene.environment.image[0].width, 256);
+    assert.equal(scene.background, scene.environment);
+    assert.equal(capture.mock.callCount(), 3);
+    assert.equal(scene.getObjectByName('env'), env);
+    assert.equal(captureScene.getObjectByProperty('isSkyMesh', true), sky);
+    assert.equal(scene.getObjectByName('world').children.find(o => o.isMesh), world);
+    assert.equal(worldRenders, 1);
+    assert.equal(mounts, 2);
+    const resized = scene.environment;
+    const sphere = captureScene.getObjectByName('sphere').children.find(o => o.isMesh);
+    image.texture = '/new-sky.jpg';
+    await show();
+    assert.equal(scene.environment, resized);
+    assert.equal(capture.mock.callCount(), 3, 'keep the last complete capture while the image loads');
+    const replacement = new Texture();
+    await act(async () => { pending.resolve(replacement); });
+    await show();
+    assert.equal(captureScene.getObjectByName('sphere').children.find(o => o.isMesh), sphere);
+    assert.equal(sphere.material.map.source, replacement.source);
+    assert.equal(capture.mock.callCount(), 4);
+    assert.equal(writes.length, 1);
+    assert.equal(worldRenders, 1);
+    settings.frames = 0;
+    await show();
+    await show();
+    assert.equal(capture.mock.callCount(), 6, 'continuous mode captures every frame');
+    settings.frames = 1;
+    await show();
+    await show();
+    assert.equal(capture.mock.callCount(), 7, 'return to one capture without replacing the map');
+    assert.equal(scene.environment, resized);
+    data.root.children.shift();
+    await show();
+    assert.equal(scene.environment, original);
+    assert.equal(scene.background, background);
+    assert.equal(scene.environmentIntensity, 0.4);
+    assert.equal(scene.environmentRotation.y, 0);
 });

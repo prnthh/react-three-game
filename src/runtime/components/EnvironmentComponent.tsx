@@ -1,7 +1,6 @@
 import { AssetBoundary } from '../assets/AssetBoundary.js';
-import { Environment } from '@react-three/drei';
-import { createPortal, useFrame, useThree } from '@react-three/fiber';
-import { useEffect, useMemo } from 'react';
+import { applyProps, createPortal, useFrame, useThree } from '@react-three/fiber';
+import { useEffect, useLayoutEffect, useMemo } from 'react';
 import { CubeCamera, HalfFloatType, Scene, type Mesh, type Texture } from 'three';
 import { CubeRenderTarget } from 'three/webgpu';
 import { MeshInstanceProvider } from '../rendering/MeshInstanceProvider.js';
@@ -39,37 +38,80 @@ function environmentSnapshot(scene: Scene): unknown[] {
     return snapshot;
 }
 
+// Suspense hides the capture subtree while a replacement image loads. Keep the
+// last complete cube on the main scene instead of capturing an empty portal.
+function CaptureReady({ capture }: { capture: { ready: boolean } }) {
+    useLayoutEffect(() => {
+        capture.ready = true;
+        return () => { capture.ready = false; };
+    }, [capture]);
+    return null;
+}
+
 function EnvironmentView({ properties, children }: ComponentViewProps<EnvironmentProperties>) {
     const store = usePrefabStoreApi();
     const mainScene = useThree(state => state.scene);
-    const { intensity, frames = 1, resolution = 256, ...props } = properties;
+    const { frames = 1, resolution = 256, background } = properties;
     const scene = useMemo(() => new Scene(), []);
     const capture = useMemo(() => {
         const target = new CubeRenderTarget(resolution, { type: HalfFloatType });
-        return { target, camera: new CubeCamera(0.1, 1000, target), previous: [] as unknown[], remaining: 0 };
+        return { target, camera: new CubeCamera(0.1, 1000, target), previous: [] as unknown[], remaining: 0, ready: false };
     }, [resolution]);
     useEffect(() => () => capture.target.dispose(), [capture]);
-    useEffect(() => { capture.remaining = Math.max(1, frames); }, [capture, frames]);
+    // Own the binding for the lifetime of the view. Editing uniforms must never
+    // temporarily remove the environment from every material in the scene.
+    useLayoutEffect(() => {
+        const previous = {
+            environment: mainScene.environment,
+            environmentIntensity: mainScene.environmentIntensity,
+            environmentRotation: mainScene.environmentRotation.clone(),
+            backgroundIntensity: mainScene.backgroundIntensity,
+            backgroundBlurriness: mainScene.backgroundBlurriness,
+            backgroundRotation: mainScene.backgroundRotation.clone(),
+        };
+        return () => { applyProps(mainScene, previous); };
+    }, [mainScene]);
+    useLayoutEffect(() => {
+        if (!background) return;
+        const previous = mainScene.background;
+        return () => { mainScene.background = previous; };
+    }, [mainScene, background]);
+    useLayoutEffect(() => {
+        const map = capture.target.texture;
+        if (mainScene.environment !== map) mainScene.environment = map;
+        if (background && mainScene.background !== map) mainScene.background = map;
+    }, [mainScene, capture, background]);
+    useLayoutEffect(() => {
+        applyProps(mainScene, {
+            environmentIntensity: properties.intensity,
+            environmentRotation: properties.environmentRotation,
+            backgroundIntensity: properties.backgroundIntensity,
+            backgroundBlurriness: properties.backgroundBlurriness,
+            backgroundRotation: properties.backgroundRotation,
+        });
+    }, [mainScene, properties]);
+    useLayoutEffect(() => { capture.remaining = frames; }, [capture, frames]);
     useFrame(({ gl }) => {
-        const snapshot = environmentSnapshot(scene);
-        if (snapshot.length !== capture.previous.length || snapshot.some((value, i) => value !== capture.previous[i])) {
-            capture.previous = snapshot;
-            capture.remaining = Math.max(1, frames);
+        if (!capture.ready) return;
+        if (frames !== 0) {
+            const snapshot = environmentSnapshot(scene);
+            if (snapshot.length !== capture.previous.length || snapshot.some((value, i) => value !== capture.previous[i])) {
+                capture.previous = snapshot;
+                capture.remaining = frames;
+            }
+            if (capture.remaining <= 0) return;
+            capture.remaining--;
         }
-        if (frames !== 0 && capture.remaining <= 0) return;
         const autoClear = gl.autoClear;
         try {
             gl.autoClear = true;
             capture.camera.update(gl, scene);
-            capture.remaining--;
         } finally { gl.autoClear = autoClear; }
     });
-    return <>
-        {createPortal(<AssetBoundary atomic subscribeToRetry={store.subscribe}>
-            <Environment {...props} scene={mainScene} map={capture.target.texture} environmentIntensity={intensity} />
-            <MeshInstanceProvider isolated>{children}</MeshInstanceProvider>
-        </AssetBoundary>, scene)}
-    </>;
+    return createPortal(<AssetBoundary atomic subscribeToRetry={store.subscribe}>
+        <CaptureReady capture={capture} />
+        <MeshInstanceProvider isolated>{children}</MeshInstanceProvider>
+    </AssetBoundary>, scene);
 }
 
 const EnvironmentComponent: Component<EnvironmentProperties> = {

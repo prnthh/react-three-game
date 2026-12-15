@@ -9,7 +9,7 @@ export interface FogProperties {
 
 function FogView({ properties: { color, near, far } }: ComponentViewProps<FogProperties>) {
     const scene = useThree(state => state.scene);
-    return createPortal(<fog attach="fog" args={[color, near, far]} />, scene);
+    return createPortal(<fog attach="fog" args={[0xffffff]} color={color} near={near} far={far} />, scene);
 }
 
 const FogComponent: Component<FogProperties> = {

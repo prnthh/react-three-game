@@ -1,8 +1,10 @@
-import { forwardRef, memo, useCallback, useContext, useImperativeHandle, useMemo, useState } from 'react';
+import { useMaterialDefinitions } from '../rendering/MaterialPoolProvider.js';
+import { forwardRef, memo, useCallback, useContext, useImperativeHandle, useLayoutEffect, useRef, useMemo, useState } from 'react';
 import type { Object3D } from 'three';
+import type { PrefabState } from '../../core/prefab.js';
 import type { GameObject, Prefab } from '../../core/types.js';
 import { createPrefabStore, type PrefabStoreApi } from '../../core/prefabStore.js';
-import { PrefabStoreProvider, usePrefabStoreApi } from './PrefabStoreContext.js';
+import { PrefabStoreProvider, usePrefabStore, usePrefabStoreApi } from './PrefabStoreContext.js';
 import { useGameEvents, type GameEvents } from '../scene/GameEvents.js';
 import { createPrefabRegistry, PrefabContext, PrefabEditorMode, SceneContext, RuntimeNodeIdPrefixContext, RuntimeNodeIdScope, NodeScope, type PrefabApi, type Scene } from '../scene/SceneContext.js';
 import { SceneRuntime } from '../SceneRuntime.js';
@@ -11,8 +13,7 @@ import { scopedNodeId } from '../scene/gameObject.js';
 import { PrefabNode, renderNodeContent } from './PrefabNode.js';
 import { ComponentLookupContext, analyzeNodeComponents } from './nodePlan.js';
 import { MeshInstanceProvider } from '../rendering/MeshInstanceProvider.js';
-import { usePrefabStore } from './PrefabStoreContext.js';
-import type { NodeInteractionEvent, NodeInteractionEventType } from '../scene/usePointerEvents.js';
+import type { NodeInteractionEvent, NodeInteractionEventType } from '../../core/nodeInteractions.js';
 
 export type { Scene };
 
@@ -21,7 +22,7 @@ export interface PrefabRootProps {
     id?: string;
     /** Supply the editor's current mode, or omit for a standalone viewer. */
     editMode?: boolean;
-    data?: Prefab;
+    data?: Prefab | PrefabState;
     store?: PrefabStoreApi;
     enabled?: boolean;
     onPointerEvent?: (eventType: NodeInteractionEventType, event: NodeInteractionEvent, node: GameObject) => void;
@@ -33,8 +34,14 @@ export interface PrefabRootProps {
 
 /** Establish a document instance, then render its root node. Shared services are inherited. */
 export const PrefabRoot = forwardRef<Scene, PrefabRootProps>(({ data, store, id = '', ...props }, ref) => {
-    const resolvedStore = useMemo(() => store ?? (data ? createPrefabStore(data) : null), [store, data]);
-    if (!resolvedStore) throw new Error('PrefabRoot requires either a `data` or `store` prop');
+    // The placement owns the store. A new snapshot updates it after commit.
+    const resolvedStore = useMemo(() => store ?? (data ? createPrefabStore(data) : null), [store]);
+    const previous = useRef(data);
+    useLayoutEffect(() => {
+        if (!store && data && data !== previous.current) resolvedStore?.getState().replacePrefab(data);
+        previous.current = data;
+    }, [data, store, resolvedStore]);
+    if (!resolvedStore || (!store && !data)) throw new Error('PrefabRoot requires either a `data` or `store` prop');
     return <SceneRuntime>
         <RuntimeNodeIdScope prefix={id}>
             <PrefabStoreProvider store={resolvedStore}>
@@ -43,6 +50,12 @@ export const PrefabRoot = forwardRef<Scene, PrefabRootProps>(({ data, store, id 
         </RuntimeNodeIdScope>
     </SceneRuntime>;
 });
+
+function DocumentMaterials({ basePath }: { basePath: string }) {
+    const materials = usePrefabStore(state => state.materials);
+    useMaterialDefinitions(useMemo(() => new Map(Object.entries(materials)), [materials]), basePath);
+    return null;
+}
 
 const PrefabRootBody = memo(forwardRef<Scene, Omit<PrefabRootProps, 'data' | 'store' | 'id'>>(({
     prefab, editMode, basePath: providedBasePath, onPointerEvent, enabled = true, children,
@@ -74,6 +87,7 @@ const PrefabRootBody = memo(forwardRef<Scene, Omit<PrefabRootProps, 'data' | 'st
     }, [events, onPointerEvent, prefix, store]);
 
     let content: React.ReactNode = <MeshInstanceProvider>
+        <DocumentMaterials basePath={basePath} />
         <PrefabNode key={rootId} nodeId={rootId} onPointerEvent={handlePointerEvent} isEnabled={enabled} />
         {children}
     </MeshInstanceProvider>;
@@ -113,10 +127,7 @@ function emitNodePointerEvent(
 
     gameEvents.emit(eventType, payload);
 
-    const trimmedEventName = eventType === "click" ? eventName?.trim() : "";
-    if (!trimmedEventName) return;
-
-    gameEvents.emit(trimmedEventName, payload);
+    if (eventType === 'click' && eventName) gameEvents.emit(eventName, payload);
 }
 
 export default PrefabRoot;

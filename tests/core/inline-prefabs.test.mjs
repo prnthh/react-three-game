@@ -202,3 +202,44 @@ test('model collision suffixes serialize independent shapes and preserve nested 
   assert.throws(()=>compileMeshCollider(new Matrix4(), {positions:[0,0,0,1,0,0,0,1,0],indices:[0,1,4]}),/indices/);
   mesh.geometry.dispose();mesh.material.dispose();
 });
+
+test('packed copies follow component order without treating property order as an edit', () => {
+    const a = { type: 'WrapperA', properties: { x: 1, y: 2 } };
+    const b = { type: 'WrapperB', properties: {} };
+    const level = components => ({ root: { id: 'world', children: [
+        { id: 'owner', packed: true, children: [{ id: 'part', components }] }, ref('copy', 'owner'),
+    ] } });
+    const store = createPrefabStore(level({ a, b }));
+    const definition = () => resolveInlinePrefab(store.getState(), 'owner');
+    const original = definition();
+    store.getState().replacePrefab(level({ a: { ...a, properties: { y: 2, x: 1 } }, b }));
+    assert.equal(definition(), original);
+    store.getState().replacePrefab(level({ b, a }));
+    assert.deepEqual(Object.keys(definition().nodesById.part.components), ['b', 'a']);
+    store.getState().updateNode('part', node => ({ ...node, components: { a, b } }));
+    assert.deepEqual(Object.keys(definition().nodesById.part.components), ['a', 'b']);
+});
+
+test('editor and command copies share material references and stop at packed owners', () => {
+    const { scene, store } = editor({ root: { id: 'world', children: [
+        { id: 'group', name: 'Group', children: [
+            { id: 'paint', components: { finish: { type: 'Material', properties: { name: 'clay', color: '#abcdef' } } } },
+            { id: 'part', packed: true, children: [{ id: 'detail' }] },
+        ] },
+        { id: 'next' },
+    ] } });
+    const copy = store.getState().duplicateNode('group');
+    assert.deepEqual(store.getState().childIdsById.world, ['group', copy, 'next']);
+    scene.duplicate({ id: 'group', newId: 'manual' });
+    const { nodesById, childIdsById } = store.getState();
+    assert.equal(nodesById[copy].name, 'Group Copy');
+    assert.equal(nodesById.manual.name, 'Group');
+    assert.deepEqual(childIdsById.manual, ['manual/paint', 'manual/part']);
+    for (const id of [copy, 'manual']) {
+        const [paint, part] = childIdsById[id];
+        assert.deepEqual(nodesById[paint].components.finish.properties, { name: 'clay' });
+        assert.equal(nodesById[part].components.prefabref.properties.prefabId, 'part');
+        assert.deepEqual(childIdsById[part], []);
+    }
+    assert.equal(nodesById.paint.components.finish.properties.color, '#abcdef');
+});

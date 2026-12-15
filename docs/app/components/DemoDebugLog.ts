@@ -1,18 +1,27 @@
-import { useEffect, useRef } from 'react';
+import { useEffect, useRef, useSyncExternalStore } from 'react';
 import { useFrame } from '@react-three/fiber';
 
-export function demoDebugEnabled() {
+const subscribe = () => () => {};
+export function useDemoDebug() {
+    return useSyncExternalStore(subscribe, demoDebugEnabled, () => false);
+}
+
+function demoDebugEnabled() {
     return typeof window !== 'undefined' && new URLSearchParams(window.location.search).has('debug');
 }
 
 /** One sample per rendered frame, one console record per active second. */
-export function DemoDebugLog({ demo, readDetails }: { demo: string; readDetails?: () => object | null }) {
+export function DemoDebugLog({ demo, readDetails, resetAt }: { demo: string; resetAt?: { current: number }; readDetails?: () => object | null }) {
     const previous = useRef(0);
     const gaps = useRef<number[]>([]);
     const peak = useRef({ startMs: 0, gapMs: 0 });
     useFrame(() => {
         const now = performance.now();
-        if (previous.current) {
+        if (!previous.current) {
+            const start = resetAt?.current ?? 0;
+            performance.measure(start ? 'RTG reset → first callback' : 'RTG navigation → first callback', { start, end: now });
+            if (resetAt) resetAt.current = 0;
+        } else {
             const gap = now - previous.current;
             gaps.current.push(gap);
             if (gap > peak.current.gapMs) peak.current = { startMs: previous.current, gapMs: gap };

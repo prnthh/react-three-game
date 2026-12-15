@@ -29,7 +29,7 @@ export interface HeadlessSceneOptions {
 }
 
 export interface HeadlessScene {
-    /** Valid until dispose(); contains source meshes, without automatic instance batches. */
+    /** Valid until dispose(); contains source meshes, without GPU instance batches. */
     scene: THREE.Scene;
     exportGLB(options?: Omit<GLTFExporterOptions, 'binary'>): Promise<ArrayBuffer>;
     dispose(): Promise<void>;
@@ -127,7 +127,7 @@ async function mountHeadlessScene(prefab: Prefab, options: HeadlessSceneOptions,
                     <AssetCacheContext.Provider value={cache}>
                         <AssetBoundary atomic onError={fail}>
                             <ComponentLookupContext.Provider value={name => { const definition = lookup(name); return definition?.scope === 'scene' ? { ...definition, View: undefined } : definition; }}><SceneRuntime>
-                                <PrefabRoot data={prefab} basePath={basePath} enabled={false} />
+                                <PrefabRoot data={input} basePath={basePath} enabled={false} />
                                 <Committed ready={ready} />
                             </SceneRuntime></ComponentLookupContext.Provider>
                         </AssetBoundary>

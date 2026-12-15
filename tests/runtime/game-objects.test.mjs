@@ -175,3 +175,14 @@ describe('Change notifications', () => {
         assert.equal(calls, 1);
     });
 });
+
+test('each R3F interaction forwards its original event with the authored event type', async () => {
+    const { createNodeInteractionHandlers, NODE_INTERACTION_EVENT_TYPES } = await import('../../src/core/nodeInteractions.ts');
+    const seen = [];
+    const handlers = createNodeInteractionHandlers((type, event) => seen.push([type, event]));
+    for (const [name, type] of Object.entries(NODE_INTERACTION_EVENT_TYPES)) {
+        const event = { name };
+        handlers[name](event);
+        assert.deepEqual(seen.pop(), [type, event]);
+    }
+});

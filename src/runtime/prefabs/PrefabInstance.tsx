@@ -1,18 +1,16 @@
-import { useCallback, useContext, useRef, type ReactNode } from 'react';
+import { useCallback, useContext, type ReactNode } from 'react';
 import { useAssetRuntime } from '../assets/AssetRuntime.js';
 import { SceneRuntime } from '../SceneRuntime.js';
 import { usePrefabPreparation } from './usePrefabPreparation.js';
 import { PreparedPrefabInstance } from './PreparedPrefabInstance.js';
-import { SpatialPrefabInstance } from './SpatialPrefabInstance.js';
-import { ChunkSettingsContext, readChunkSettings } from '../components/ChunkSettingsComponent.js';
-import { PrefabContext, SceneContext } from '../scene/SceneContext.js';
+import { PrefabContext } from '../scene/SceneContext.js';
 import type { PrefabState } from '../../core/prefab.js';
 
 export type PrefabInstanceStatus =
     | { phase: 'loading' }
     | { phase: 'compiling' }
     | { phase: 'active' }
-    | { phase: 'error'; error: unknown; cellId?: string };
+    | { phase: 'error'; error: unknown };
 
 export interface PrefabInstanceProps {
     /** Unique placement identity within the enclosing scene. */
@@ -22,17 +20,8 @@ export interface PrefabInstanceProps {
     basePath?: string;
     /** Immutable scenery. Prepared objects retain their local transforms and follow the placement. */
     static?: boolean;
-    onChunkTiming?: (timing: PrefabChunkTiming) => void;
     onStatus?: (status: PrefabInstanceStatus) => void;
     children?: ReactNode;
-}
-
-/** Reported once when a streamed cell finishes preparation. */
-export interface PrefabChunkTiming {
-    id: string;
-    admittedAt: number;
-    compilingAt: number;
-    readyAt: number;
 }
 
 /** Load a shared definition, build an isolated instance, compile it, then activate gameplay. */
@@ -46,23 +35,11 @@ export function PrefabInstance({ source, basePath: providedBasePath, ...props }:
     </SceneRuntime>;
 }
 
-function InstanceResource({ source, static: isStatic, onChunkTiming, ...placement }: PrefabInstanceProps) {
+function InstanceResource({ source, ...placement }: PrefabInstanceProps) {
     const runtime = useAssetRuntime();
-    const inheritedSettings = useContext(ChunkSettingsContext);
-    const standalone = !useContext(SceneContext);
-    const settingsFor = (document: PrefabState) =>
-        inheritedSettings ?? (standalone ? readChunkSettings(document.nodesById[document.rootId]) : null);
-    // A settings edit can repartition an already prepared document.
-    const currentSettings = useRef(settingsFor);
-    currentSettings.current = settingsFor;
     const { basePath } = placement;
-    const prepare = useCallback((signal: AbortSignal) => runtime.preparePrefab(source, {
-        basePath, signal, deferMaterialTextures: isStatic ? document => !!currentSettings.current(document) : undefined,
-    }), [runtime, source, basePath, isStatic]);
+    const prepare = useCallback((signal: AbortSignal) => runtime.preparePrefab(source, { basePath, signal }),
+        [runtime, source, basePath]);
     const document = usePrefabPreparation(prepare, 'loading', placement.onStatus);
-    if (!document) return null;
-    const settings = isStatic && settingsFor(document);
-    if (settings) return <SpatialPrefabInstance {...placement} document={document} options={settings}
-        onChunkTiming={onChunkTiming} />;
-    return <PreparedPrefabInstance {...placement} document={document} static={isStatic} />;
+    return document && <PreparedPrefabInstance {...placement} document={document} />;
 }

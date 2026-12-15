@@ -29,7 +29,7 @@ import { exposeSceneAgent } from "./agent/sceneAgentBridge.js";
 import { SceneToolsPanel } from './agent/SceneToolsPanel.js';
 import { base, toolbar } from "./ui/styles.js";
 import { exportGLB as exportGLBFile, focusCameraOnObject } from "./documentIO.js";
-import { loadDroppedAssets } from "./assets/index.js";
+import { loadDroppedAssets } from "./assets/loadFiles.js";
 import { resolveManifestAssetPath } from "../runtime/assets/assetLoaders.js";
 import { createPrefabStore } from "../core/prefabStore.js";
 import { PrefabStoreProvider } from "../runtime/prefabs/PrefabStoreContext.js";
@@ -404,16 +404,9 @@ function useEditorState({ basePath = "", prefab, mode: providedMode = PrefabEdit
         return [point.x, point.y, point.z];
     }, [getRoot]);
 
-    const addParsedModel = useCallback((
-        model: Object3D,
-        filename: string,
-        file: File,
-        position: Vec3,
-        replaceId?: string,
-    ) => {
-        const runtime = runtimeRef.current;
-        const path = getPrefabAssetRef(filename, 'models');
-        runtime?.registerModel(withBasePath(basePath, path), model);
+    const createDroppedModel = useCallback((runtime: AssetRuntime, model: Object3D, filename: string, file: File) => {
+        const path = resolveManifestAssetPath(modelManifestRef.current, filename) ?? getPrefabAssetRef(filename, 'models');
+        runtime.registerModel(withBasePath(basePath, path), model);
         const modelName = file.name.replace(/\.[^.]+$/, '');
         const modelIdPrefix = modelName.replace(/[^\w-]+/g, '-') || 'model';
         const textureRefs = new Map<string, Texture>();
@@ -425,49 +418,14 @@ function useEditorState({ basePath = "", prefab, mode: providedMode = PrefabEdit
                 return key;
             },
         });
-        if (!decomposed) {
-            if (!replaceId) {
-                const node = offsetNodePosition(createModelNode(path, modelName), position);
-                document.add(node);
-                setSelectedId(node.id);
-            }
-            return;
-        }
+        if (!decomposed) return createModelNode(path, modelName);
 
         textureRefs.forEach((texture, texturePath) => {
-            runtime?.registerTexture(withBasePath(basePath, texturePath), texture);
+            runtime.registerTexture(withBasePath(basePath, texturePath), texture);
         });
-        const node = offsetNodePosition({
-            ...decomposed.root,
-            name: modelName || decomposed.root.name,
-        }, position);
-        {
-            const s = prefabStore.getState();
-            if (replaceId && s.nodesById[replaceId]) s.replaceNode(replaceId, node);
-            else s.addChild(s.rootId, node);
-        }
-        setSelectedId(node.id);
-    }, [basePath, importModel, prefabStore, document]);
+        return { ...decomposed.root, name: modelName || decomposed.root.name };
+    }, [basePath, importModel]);
 
-    const addImageNode = useCallback((filename: string, file: File, position: Vec3) => {
-        const path = getPrefabAssetRef(filename, 'textures');
-        const name = file.name.replace(/\.[^.]+$/, '');
-        const materialName = `material-${crypto.randomUUID()}`;
-        const node = offsetNodePosition(createNode(name, {
-            geometry: { type: 'Geometry', properties: { geometryType: 'plane', args: [1, 1] } },
-            material: { type: 'Material', properties: {
-                name: materialName, materialType: 'basic', texture: path, transparent: true,
-            } },
-        }), position);
-        {
-            const s = prefabStore.getState();
-            s.addChild(s.rootId, node);
-        }
-        setSelectedId(node.id);
-    }, [prefabStore]);
-
-    // Dragging only supplies a world position. Asset suspension belongs to the
-    // Model component, so dropped and JSON-authored models behave identically.
     useEffect(() => {
         if (!enableWindowDrop || !isEditMode) return;
 
@@ -513,43 +471,32 @@ function useEditorState({ basePath = "", prefab, mode: providedMode = PrefabEdit
                 return;
             }
             const position = toRootLocalPosition(worldPosition);
-            const pendingModels = new Map<File, string>();
-            const pendingModelPaths = new Map<File, string>();
+            clearDropPreview();
 
-            const loading = loadDroppedAssets(e.dataTransfer, {
-                onModelLoadStart: (_source, filename, file) => {
-                    const manifestPath = resolveManifestAssetPath(modelManifestRef.current, filename);
-                    const path = manifestPath ?? getPrefabAssetRef(filename, 'models');
-                    const node = offsetNodePosition(createModelNode(path, file.name.replace(/\.[^.]+$/, '')), position);
-                    pendingModels.set(file, node.id);
-                    pendingModelPaths.set(file, path);
-                    document.add(node);
-                    setSelectedId(node.id);
-                    clearDropPreview();
-                },
+            // Publish the node only once the scene and inspector can resolve its local asset.
+            const add = (node: GameObject) => {
+                document.add(offsetNodePosition(node, position));
+                setSelectedId(node.id);
+            };
+            const reportError = (error: unknown) => console.error('Drop asset error:', error);
+            void loadDroppedAssets(e.dataTransfer, {
                 onModelLoaded: (model, filename, file) => {
-                    const path = pendingModelPaths.get(file) ?? filename;
-                    addParsedModel(model, path, file, position, pendingModels.get(file));
+                    if (runtimeRef.current !== runtime) return;
+                    add(createDroppedModel(runtime, model, filename, file));
                 },
-                onTextureLoadStart: (_source, filename, file) => {
-                    addImageNode(filename, file, position);
-                    clearDropPreview();
-                },
-                onTextureLoaded: (texture, filename) => {
+                onTextureLoaded: (texture, filename, file) => {
+                    if (runtimeRef.current !== runtime) return;
                     const path = getPrefabAssetRef(filename, 'textures');
                     runtime.registerTexture(withBasePath(basePath, path), texture);
+                    add(createNode(file.name.replace(/\.[^.]+$/, ''), {
+                        geometry: { type: 'Geometry', properties: { geometryType: 'plane', args: [1, 1] } },
+                        material: { type: 'Material', properties: {
+                            name: `material-${crypto.randomUUID()}`, materialType: 'basic', texture: path, transparent: true,
+                        } },
+                    }));
                 },
-                onLoadError: error => {
-                    console.error('Drop asset error:', error);
-                },
-            });
-            const clearPreview = () => {
-                clearDropPreview();
-            };
-            void loading.then(clearPreview, error => {
-                console.error('Drop asset error:', error);
-                clearPreview();
-            });
+                onLoadError: reportError,
+            }).catch(reportError);
         }
 
         function handleDragLeave(e: DragEvent) {
@@ -566,7 +513,7 @@ function useEditorState({ basePath = "", prefab, mode: providedMode = PrefabEdit
             window.removeEventListener('drop', handleDrop);
             clearDropPreview();
         };
-    }, [addImageNode, addParsedModel, basePath, enableWindowDrop, isEditMode, document, toRootLocalPosition]);
+    }, [basePath, createDroppedModel, document, enableWindowDrop, isEditMode, setSelectedId, toRootLocalPosition]);
 
     const sceneValue = useMemo<Scene>(() => ({
         editable: true,

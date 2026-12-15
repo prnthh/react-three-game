@@ -92,7 +92,7 @@
             "name": "Cast concrete basin",
             "components": {
               "transform": {"type": "Transform", "properties": {"position": [0, 3, 0]}},
-              "geometry": {"type": "Geometry", "properties": {"args": [15, 16, 6, 48], "geometryType": "cylinder"}},
+              "geometry": {"type": "Geometry", "properties": {"instanced": true, "args": [15, 16, 6, 48], "geometryType": "cylinder"}},
               "material": {"type": "Material", "properties": {"name": "home-city:concrete"}}
             }
           },
@@ -101,7 +101,7 @@
             "name": "Water surface",
             "components": {
               "transform": {"type": "Transform", "properties": {"position": [0, 6.04, 0]}},
-              "geometry": {"type": "Geometry", "properties": {"args": [14.2, 14.2, 0.1, 48], "geometryType": "cylinder"}},
+              "geometry": {"type": "Geometry", "properties": {"instanced": true, "args": [14.2, 14.2, 0.1, 48], "geometryType": "cylinder"}},
               "material": {"type": "Material", "properties": {"name": "waterworks:water"}}
             }
           },
@@ -110,7 +110,7 @@
             "name": "Scraper pivot",
             "components": {
               "transform": {"type": "Transform", "properties": {"position": [0, 7.1, 0]}},
-              "geometry": {"type": "Geometry", "properties": {"args": [1, 1.5, 2.1, 12], "geometryType": "cylinder"}},
+              "geometry": {"type": "Geometry", "properties": {"instanced": true, "args": [1, 1.5, 2.1, 12], "geometryType": "cylinder"}},
               "material": {"type": "Material", "properties": {"name": "home-city:rust"}}
             }
           },
@@ -119,7 +119,7 @@
             "name": "Radial scraper bridge",
             "components": {
               "transform": {"type": "Transform", "properties": {"position": [0, 7.6, 0]}},
-              "geometry": {"type": "Geometry", "properties": {"args": [29, 0.6, 1.7]}},
+              "geometry": {"type": "Geometry", "properties": {"instanced": true, "args": [29, 0.6, 1.7]}},
               "material": {"type": "Material", "properties": {"name": "home-city:metal"}}
             }
           },
@@ -128,7 +128,7 @@
             "name": "Bridge rail",
             "components": {
               "transform": {"type": "Transform", "properties": {"position": [0, 8.65, 0.76]}},
-              "geometry": {"type": "Geometry", "properties": {"args": [29, 0.12, 0.12]}},
+              "geometry": {"type": "Geometry", "properties": {"instanced": true, "args": [29, 0.12, 0.12]}},
               "material": {"type": "Material", "properties": {"name": "home-city:rust"}}
             }
           }
@@ -174,7 +174,7 @@
             "name": "Insulated main",
             "components": {
               "transform": {"type": "Transform", "properties": {"position": [0, 25, -1.5], "rotation": [0, 0, 1.5707963267948966]}},
-              "geometry": {"type": "Geometry", "properties": {"args": [1.3, 1.3, 52, 20], "geometryType": "cylinder"}},
+              "geometry": {"type": "Geometry", "properties": {"instanced": true, "args": [1.3, 1.3, 52, 20], "geometryType": "cylinder"}},
               "material": {"type": "Material", "properties": {"name": "home-city:rust"}}
             }
           },
@@ -183,7 +183,7 @@
             "name": "Insulated main",
             "components": {
               "transform": {"type": "Transform", "properties": {"position": [0, 25, 1.5], "rotation": [0, 0, 1.5707963267948966]}},
-              "geometry": {"type": "Geometry", "properties": {"args": [1.3, 1.3, 52, 20], "geometryType": "cylinder"}},
+              "geometry": {"type": "Geometry", "properties": {"instanced": true, "args": [1.3, 1.3, 52, 20], "geometryType": "cylinder"}},
               "material": {"type": "Material", "properties": {"name": "home-city:rust"}}
             }
           }
@@ -275,7 +275,7 @@
             "name": "Guard rail",
             "components": {
               "transform": {"type": "Transform", "properties": {"position": [-3.9, 13.2, 0]}},
-              "geometry": {"type": "Geometry", "properties": {"args": [0.25, 1, 124]}},
+              "geometry": {"type": "Geometry", "properties": {"instanced": true, "args": [0.25, 1, 124]}},
               "material": {"type": "Material", "properties": {"name": "home-city:rust"}}
             }
           },
@@ -284,7 +284,7 @@
             "name": "Guard rail",
             "components": {
               "transform": {"type": "Transform", "properties": {"position": [3.9, 13.2, 0]}},
-              "geometry": {"type": "Geometry", "properties": {"args": [0.25, 1, 124]}},
+              "geometry": {"type": "Geometry", "properties": {"instanced": true, "args": [0.25, 1, 124]}},
               "material": {"type": "Material", "properties": {"name": "home-city:rust"}}
             }
           },
@@ -293,7 +293,7 @@
             "name": "Filter gallery pier",
             "components": {
               "transform": {"type": "Transform", "properties": {"position": [0, 6, -54]}},
-              "geometry": {"type": "Geometry", "properties": {"args": [4, 12, 2.5]}},
+              "geometry": {"type": "Geometry", "properties": {"instanced": true, "args": [4, 12, 2.5]}},
               "material": {"type": "Material", "properties": {"name": "home-city:concrete"}}
             }
           },
@@ -302,7 +302,7 @@
             "name": "Filter gallery pier",
             "components": {
               "transform": {"type": "Transform", "properties": {"position": [0, 6, -32]}},
-              "geometry": {"type": "Geometry", "properties": {"args": [4, 12, 2.5]}},
+              "geometry": {"type": "Geometry", "properties": {"instanced": true, "args": [4, 12, 2.5]}},
               "material": {"type": "Material", "properties": {"name": "home-city:concrete"}}
             }
           },
@@ -311,7 +311,7 @@
             "name": "Filter gallery pier",
             "components": {
               "transform": {"type": "Transform", "properties": {"position": [0, 6, -10]}},
-              "geometry": {"type": "Geometry", "properties": {"args": [4, 12, 2.5]}},
+              "geometry": {"type": "Geometry", "properties": {"instanced": true, "args": [4, 12, 2.5]}},
               "material": {"type": "Material", "properties": {"name": "home-city:concrete"}}
             }
           },
@@ -320,7 +320,7 @@
             "name": "Filter gallery pier",
             "components": {
               "transform": {"type": "Transform", "properties": {"position": [0, 6, 12]}},
-              "geometry": {"type": "Geometry", "properties": {"args": [4, 12, 2.5]}},
+              "geometry": {"type": "Geometry", "properties": {"instanced": true, "args": [4, 12, 2.5]}},
               "material": {"type": "Material", "properties": {"name": "home-city:concrete"}}
             }
           },
@@ -329,7 +329,7 @@
             "name": "Filter gallery pier",
             "components": {
               "transform": {"type": "Transform", "properties": {"position": [0, 6, 34]}},
-              "geometry": {"type": "Geometry", "properties": {"args": [4, 12, 2.5]}},
+              "geometry": {"type": "Geometry", "properties": {"instanced": true, "args": [4, 12, 2.5]}},
               "material": {"type": "Material", "properties": {"name": "home-city:concrete"}}
             }
           },
@@ -376,7 +376,7 @@
         "name": "Oxide stack band",
         "components": {
           "transform": {"type": "Transform", "properties": {"position": [33, 65, -111]}},
-          "geometry": {"type": "Geometry", "properties": {"args": [2.2, 2.35, 3, 20], "geometryType": "cylinder"}},
+          "geometry": {"type": "Geometry", "properties": {"instanced": true, "args": [2.2, 2.35, 3, 20], "geometryType": "cylinder"}},
           "material": {"type": "Material", "properties": {"name": "home-city:rust"}}
         }
       },
@@ -394,7 +394,7 @@
         "name": "Oxide stack band",
         "components": {
           "transform": {"type": "Transform", "properties": {"position": [45, 77, -121]}},
-          "geometry": {"type": "Geometry", "properties": {"args": [2.2, 2.35, 3, 20], "geometryType": "cylinder"}},
+          "geometry": {"type": "Geometry", "properties": {"instanced": true, "args": [2.2, 2.35, 3, 20], "geometryType": "cylinder"}},
           "material": {"type": "Material", "properties": {"name": "home-city:rust"}}
         }
       },

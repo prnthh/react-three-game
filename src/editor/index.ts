@@ -45,8 +45,8 @@ export type { DecomposeModelOptions, DecomposedPrefabNodes } from "./modelPrefab
 
 export type { FieldDefinition } from "./ui/Input.js";
 export { editorTheme } from "./ui/styles.js";
-export { loadFiles } from "./assets/DragDropLoader.js";
-export type { AssetLoadOptions } from "./assets/DragDropLoader.js";
+export { loadFiles } from "./assets/loadFiles.js";
+export type { AssetLoadOptions } from "./assets/loadFiles.js";
 
 export {
   ModelListViewer,

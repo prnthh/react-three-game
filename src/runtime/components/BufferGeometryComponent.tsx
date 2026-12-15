@@ -1,12 +1,12 @@
 import { MeshNode } from '../rendering/MeshNode.js';
-import { meshProperties, type MeshProperties } from "../rendering/meshProperties.js";
+import { meshRenderProperties, type MeshRenderProperties } from "../rendering/meshProperties.js";
 import type { Component, ComponentViewProps } from "../../core/ComponentRegistry.js";
 
 export type NumericArray = number[];
 
 export type GeometryGroup = { start: number; count: number; materialIndex?: number };
 
-export interface BufferGeometryProperties extends MeshProperties {
+export interface BufferGeometryProperties extends MeshRenderProperties {
     positions?: NumericArray;
     indices?: NumericArray;
     normals?: NumericArray;
@@ -100,7 +100,7 @@ const BufferGeometryComponent: Component<BufferGeometryProperties> = {
     slot: 'geometry', exclusive: 'geometry',
     View: BufferGeometryComponentView,
     properties: {
-        ...meshProperties,
+        ...meshRenderProperties,
         positions: { description: "Flat xyz triples in node-local coordinates, e.g. [0,0,0, 1,0,0, 0,1,0].", type: 'number[]', default: DEFAULT_TRIANGLE_POSITIONS },
         indices: { description: "Zero-based vertex indices in triangle triples, e.g. [0,1,2]. Empty uses non-indexed triangles.", type: 'number[]', default: DEFAULT_TRIANGLE_INDICES },
         normals: { description: "Optional xyz normal per vertex; leave empty to compute normals.", type: 'number[]', default: [] },

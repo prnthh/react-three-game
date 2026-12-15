@@ -1,6 +1,6 @@
 import { createContext, createElement, useEffect, useMemo } from 'react';
 import { DemoDebugLog } from './DemoDebugLog';
-import type { PrefabChunkTiming } from 'react-three-game/viewer';
+import type { PrefabChunkTiming } from './city/StreamedPrefab';
 
 export const CityProfiling = createContext(false);
 

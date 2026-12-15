@@ -1,6 +1,8 @@
+import { subscribeKey } from '../scene/subscriptions.js';
 import { createContext, useContext, useEffect, useLayoutEffect, useMemo, useState, useSyncExternalStore, type ReactNode } from 'react';
 import type { Material } from 'three';
 import type { Node } from 'three/webgpu';
+import { samePrefabValue } from '../../core/prefab.js';
 import type { PrefabMaterial } from '../../core/types.js';
 import { registerInstancedMaterial } from './materialInstancing.js';
 import { useInvalidateMeshInstances } from './MeshInstanceProvider.js';
@@ -19,20 +21,14 @@ export class SceneMaterialPool {
     lifetime: object | null = null;
     private listeners = new Map<string, Set<() => void>>();
     subscribe(name: string, listener: () => void) {
-        let listeners = this.listeners.get(name);
-        if (!listeners) this.listeners.set(name, listeners = new Set());
-        listeners.add(listener);
-        return () => {
-            listeners?.delete(listener);
-            if (listeners?.size === 0) this.listeners.delete(name);
-        };
+        return subscribeKey(this.listeners, name, listener);
     }
     private notify(name: string) { this.listeners.get(name)?.forEach(listener => listener()); }
     registerDefinition(owner: object, name: string, material: PrefabMaterial, basePath: string) {
         let peers = this.definitionsByName.get(name);
         if (!peers) this.definitionsByName.set(name, peers = new Map());
         const previous = peers.get(owner);
-        if (previous?.material === material && previous.basePath === basePath) return;
+        if (previous?.basePath === basePath && samePrefabValue(previous.material, material)) return;
         peers.set(owner, { material, basePath });
         if (peers.keys().next().value === owner) this.notify(name);
     }
@@ -97,14 +93,25 @@ export function MaterialPoolProvider({ children }: { children: ReactNode }) {
     </SceneMaterialPoolContext.Provider>;
 }
 
-/** Keep definitions discovered in a streamed prefab available across cell mounts. */
-export function useStreamedMaterialDefinitions(materials: ReadonlyMap<string, PrefabMaterial>, basePath = '') {
+/** Register a document once, independently of node and cell mount order. */
+export function useMaterialDefinitions(materials: ReadonlyMap<string, PrefabMaterial>, basePath = '') {
     const pool = useMaterialPool();
+    // Keep the same owner (and definition precedence) during plan revisions.
+    const [names] = useState(() => new Set<string>());
     useLayoutEffect(() => {
-        const owner = {};
-        for (const [name, material] of materials) pool.registerDefinition(owner, name, material, basePath);
-        return () => { for (const name of materials.keys()) pool.unregisterDefinition(owner, name); };
-    }, [pool, materials, basePath]);
+        for (const name of names) if (!materials.has(name)) {
+            pool.unregisterDefinition(names, name);
+            names.delete(name);
+        }
+        for (const [name, material] of materials) {
+            pool.registerDefinition(names, name, material, basePath);
+            names.add(name);
+        }
+    }, [pool, names, materials, basePath]);
+    useLayoutEffect(() => () => {
+        for (const name of names) pool.unregisterDefinition(names, name);
+        names.clear();
+    }, [pool, names]);
 }
 
 export type SharedMaterialOptions<T extends Material> = {
@@ -125,20 +132,15 @@ export function useSharedMaterialResource<T extends Material>(key: string, creat
     }), [pool, key]);
     useEffect(() => pool.retain(entry), [entry, pool]);
     const invalidateInstances = useInvalidateMeshInstances();
-    useLayoutEffect(invalidateInstances, [entry.material, invalidateInstances]);
+    useLayoutEffect(() => {
+        invalidateInstances();
+        return invalidateInstances;
+    }, [entry.material, invalidateInstances]);
     return entry.material as T;
 }
 
-export function useNamedMaterialDefinition(name: string, material: PrefabMaterial | null, basePath: string) {
+export function useNamedMaterialDefinition(name: string) {
     const pool = useMaterialPool();
-    const [owner] = useState(() => ({}));
     const subscribe = useMemo(() => (listener: () => void) => pool.subscribe(name, listener), [pool, name]);
-    const resolve = useMemo(() => () => pool.resolve(name), [pool, name]);
-    const definition = useSyncExternalStore(subscribe, resolve, () => null);
-    useLayoutEffect(() => {
-        if (material) pool.registerDefinition(owner, name, material, basePath);
-        else pool.unregisterDefinition(owner, name);
-    }, [pool, owner, name, material, basePath]);
-    useLayoutEffect(() => () => pool.unregisterDefinition(owner, name), [pool, owner, name]);
-    return definition;
+    return useSyncExternalStore(subscribe, () => pool.resolve(name), () => null);
 }

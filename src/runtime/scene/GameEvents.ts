@@ -1,4 +1,4 @@
-
+import { subscribeKey } from './subscriptions.js';
 import { createContext, createElement, useContext, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 
 import type { GameEventHandler, GameEventMap, GameEvents } from '../../core/componentContext.js';
@@ -26,27 +26,8 @@ export function createGameEvents(): GameEvents {
 
         on<TType extends string>(type: TType, handler: GameEventHandler<TType extends keyof GameEventMap ? GameEventMap[TType] : unknown>) {
             const trimmedType = type.trim();
-            if (!trimmedType) {
-                return () => { };
-            }
-
-            let handlers = subscribers.get(trimmedType);
-            if (!handlers) {
-                handlers = new Set();
-                subscribers.set(trimmedType, handlers);
-            }
-
-            handlers.add(handler as GameEventHandler);
-
-            return () => {
-                const currentHandlers = subscribers.get(trimmedType);
-                if (!currentHandlers) return;
-
-                currentHandlers.delete(handler as GameEventHandler);
-                if (currentHandlers.size === 0) {
-                    subscribers.delete(trimmedType);
-                }
-            };
+            if (!trimmedType) return () => {};
+            return subscribeKey(subscribers, trimmedType, handler as GameEventHandler);
         },
 
         clear() {

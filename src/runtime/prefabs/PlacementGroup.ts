@@ -34,7 +34,7 @@ export class PlacementGroup extends Group {
 
     override updateMatrixWorld(force?: boolean) {
         // A placement under ordinary Three ancestors can receive force every frame.
-        // Streamed cells already inherit an accurate force flag from their placement.
+        // Nested groups inherit the force flag from their placement.
         if (!this.matrixAutoUpdate && this.parent) {
             const matrix = this.parent.matrixWorld;
             force = !this.parentWorld?.equals(matrix);

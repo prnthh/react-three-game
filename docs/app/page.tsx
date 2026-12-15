@@ -58,7 +58,7 @@ function Features2() {
         </li>
         <li className="flex items-start gap-2">
           <span className="text-emerald-700">▸</span>
-          <span>Automatic instancing optimization</span>
+          <span>Opt-in mesh instancing</span>
         </li>
         <li className="flex items-start gap-2">
           <span className="text-emerald-700">▸</span>

@@ -47,10 +47,33 @@ describe('Editor API', () => {
         return { store, service, scene: service.scene, focused, captures };
     }
 
+    test('analysis skips inactive subtrees and counts every model and light by type', () => {
+        const { scene, store } = fixture();
+        const light = { type: 'PointLight', properties: { castShadow: true } };
+        store.getState().replacePrefab({ root: { id: 'world', children: [
+            { id: 'hidden', hidden: true, children: [{ id: 'lamp', components: { light } }] },
+            { id: 'disabled', disabled: true, components: { light } },
+            { id: 'active', components: {
+                geometry: { type: 'Model', properties: { filename: '/a.glb' } },
+                other: { type: 'Model', properties: { filename: '/b.glb', instanced: true } },
+                light, second: light,
+            } },
+        ] } });
+        const { stats, advisories } = scene.analyze();
+        assert.equal(stats.activeNodes, 2);
+        assert.equal(stats.meshNodes, 0);
+        assert.equal(stats.modelNodes, 1);
+        assert.equal(stats.distinctModelUrls, 2);
+        assert.equal(stats.instancingRequested, 1);
+        assert.equal(stats.livePointShadows, 2);
+        assert.equal(advisories[0].code, 'live-point-shadows');
+    });
+
     test('asset discovery filters and paginates without changing the document', async () => {
         const manifest = { models: ['/models/hero.glb'], textures: ['/textures/brick-a.png', '/textures/brick-b.png'], sound: [], prefabs: ['/prefabs/room.json'] };
         const { scene } = fixture({ loadAssetManifest: async () => manifest });
         const revision = scene.info().revision;
+        assert.match(scene.help().methods.assets, /^await scene\.assets\(/);
         const first = await scene.assets({ type: 'texture', query: 'BRICK', limit: 1 });
         assert.deepEqual(first, { assets: [{ type: 'texture', path: '/textures/brick-a.png' }], total: 2, nextOffset: 1 });
         const second = await scene.assets({ type: 'texture', query: 'brick', offset: first.nextOffset, limit: 1 });

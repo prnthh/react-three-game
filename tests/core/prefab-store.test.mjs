@@ -1,4 +1,4 @@
-import { collectMaterialDefinitions, normalizePrefab } from '../../src/core/prefab.ts';
+import { collectMaterialDefinitions, denormalizePrefab, normalizePrefab } from '../../src/core/prefab.ts';
 import test, { describe } from 'node:test';
 import assert from 'node:assert/strict';
 import { createPrefabStore } from "../../src/core/prefabStore.ts";
@@ -85,8 +85,8 @@ test('a document batch publishes once, supports dependent edits, and preserves u
         api.add({ id: 'group', components: { material: { type: 'Material', properties: { name: 'paint', color: '#fff' } } } });
         api.batch(() => api.add({ id: 'child' }, 'group'));
         assert.ok(api.get('child'), 'reads see preceding edits');
-        api.update('child', node => ({ ...node, name: 'updated' }));
         api.update('group', node => ({ ...node, components: { ...node.components, material: { ...node.components.material, properties: { ...node.components.material.properties, color: '#000' } } } }));
+        api.update('child', node => ({ ...node, name: 'updated' }));
         assert.equal(notifications, 0);
     });
     assert.equal(notifications, 1);
@@ -94,6 +94,7 @@ test('a document batch publishes once, supports dependent edits, and preserves u
     assert.deepEqual(before.childIdsById.root, []);
     assert.equal(before.materials.paint, undefined);
     const committed = store.getState();
+    assert.equal(committed.materials.paint.color, '#000');
     api.batch(() => {
         api.move('child', 'root', 'inside');
         api.remove('group');
@@ -183,14 +184,25 @@ test('restoring a document replaces its records and removes deleted nodes', () =
     assert.deepEqual(store.getState().childIdsById.root, ['b']);
 });
 
-test('material indexing reuses unchanged components and reads replacement data', () => {
+test('attached references leave the first authored material settings in control', () => {
+    const children = [{ attach: 'material-0' }, { opacity: 0, depthWrite: false }, { opacity: 1 }]
+        .map((properties, i) => ({ id: String(i), components: {
+            paint: { type: 'Material', properties: { name: 'glass', ...properties } },
+        } }));
+    assert.deepEqual(normalizePrefab({ root: { id: 'world', children } }).materials.glass, { opacity: 0, depthWrite: false });
+});
+
+test('material indexing reads current authored values even when component identity is reused', () => {
     const component = { type: 'Material', properties: { name: 'paint', color: '#ff0000' } };
     const nodes = { owner: { id: 'owner', components: { material: component } } };
-    const first = collectMaterialDefinitions(nodes).paint;
+    const tree = { rootId: 'owner', nodesById: nodes, childIdsById: { owner: [] } };
+    const first = collectMaterialDefinitions(tree).paint;
     assert.equal(first.color, '#ff0000');
-    assert.equal(collectMaterialDefinitions(nodes).paint, first);
+    component.properties.color = "#0000ff";
+    assert.equal(collectMaterialDefinitions(tree).paint.color, "#0000ff");
+    assert.equal(first.color, "#ff0000");
     nodes.owner.components.material = { ...component, properties: { ...component.properties, color: '#00ff00' } };
-    assert.equal(collectMaterialDefinitions(nodes).paint.color, '#00ff00');
+    assert.equal(collectMaterialDefinitions(tree).paint.color, '#00ff00');
 });
 
 test('material indexing preserves first-definition precedence across edits', () => {
@@ -212,4 +224,83 @@ test('material indexing preserves first-definition precedence across edits', () 
     assert.equal(store.getState().materials.paint.color, '#0000ff');
     before.deleteNode('fallback');
     assert.equal(store.getState().materials.paint, undefined);
+});
+
+test('snapshot replacement keeps unchanged indexes and restores the original packed document on undo', () => {
+    const data = { root: { id: 'root', children: [
+        { id: 'packed', packed: true, components: { paint: { type: 'Material', properties: { name: 'wall', color: 'red' } } } },
+        { id: 'env' },
+    ] } };
+    const store = createPrefabStore(structuredClone(data));
+    const initial = store.getState();
+    const history = createPrefabHistory(store);
+    const disconnect = history.connect();
+    data.root.children[1].name = 'sunset';
+    history.transaction(() => initial.replacePrefab(structuredClone(data)));
+    assert.equal(store.getState().prefabs, initial.prefabs);
+    assert.equal(store.getState().materials, initial.materials);
+    data.root.children[0].components.paint.properties.color = 'blue';
+    const next = normalizePrefab(data);
+    history.transaction(() => initial.replacePrefab(next));
+    assert.equal(store.getState().prefabs, next.prefabs);
+    assert.equal(store.getState().materials.wall.color, 'blue');
+    history.undo();
+    assert.equal(store.getState().prefabs, initial.prefabs);
+    assert.equal(store.getState().materials.wall.color, 'red');
+    assert.equal(store.getState().nodesById.env.name, 'sunset');
+    disconnect();
+});
+
+test('unrelated edits leave definition subscribers idle and packed edits reach surviving copies', () => {
+    const store = createPrefabStore({ root: { id: 'root', children: [
+        { id: 'owner', packed: true, children: [{ id: 'part' }] },
+        { id: 'copy', components: { ref: { type: 'PrefabRef', properties: { prefabId: 'owner' } } } },
+        { id: 'env', components: { paint: { type: 'Material', properties: { name: 'wall', color: 'red' } } } },
+    ] } });
+    const { updateNode, deleteNode, batch } = store.getState();
+    let notifications = 0;
+    store.subscribe(s => s.materials, () => notifications++);
+    store.subscribe(s => s.prefabs, () => notifications++);
+    const rename = node => ({ ...node, name: 'updated' });
+    updateNode('env', rename);
+    batch(() => updateNode('env', node => ({ ...node, hidden: true })));
+    assert.equal(notifications, 0);
+
+    batch(() => {
+        updateNode('part', rename);
+        deleteNode('owner');
+    });
+    const { nodesById, childIdsById, prefabs } = store.getState();
+    assert.deepEqual(childIdsById.copy, ['owner']);
+    assert.equal(nodesById.owner.packed, true);
+    assert.equal(prefabs.owner.root.children[0].name, 'updated');
+});
+
+test('nested packed definitions match a fresh JSON load after hierarchy edits', () => {
+    const store = createPrefabStore({ root: { id: 'root', children: [
+        { id: 'outer', packed: true, children: [{ id: 'inner', packed: true }] },
+        { id: 'other', packed: true }, { id: 'untouched', packed: true },
+    ] } });
+    const initial = store.getState();
+    const check = () => {
+        const current = store.getState();
+        const rebuilt = normalizePrefab(denormalizePrefab(current));
+        assert.deepEqual(current.prefabs, rebuilt.prefabs);
+        assert.equal(current.prefabs.untouched, initial.prefabs.untouched);
+    };
+    initial.addChild('inner', { id: 'group', children: [{ id: 'nested', packed: true }] });
+    check();
+    initial.moveNode('group', 'other', 'inside');
+    check();
+    initial.replaceNode('group', { id: 'new', packed: true });
+    check();
+    initial.batch(() => {
+        initial.addChild('inner', { id: 'a' });
+        initial.addChild('inner', { id: 'b' });
+        initial.moveNode(['a', 'b'], 'new', 'before');
+        initial.deleteNode('new');
+    });
+    check();
+    assert.deepEqual(store.getState().childIdsById.other, ['a', 'b']);
+    assert.deepEqual(initial.childIdsById.inner, []);
 });

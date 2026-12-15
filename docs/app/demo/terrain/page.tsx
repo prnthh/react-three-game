@@ -52,7 +52,7 @@ const prefab: Prefab = {
             light: { type: 'DirectionalLight', properties: { color: '#fff0d6', intensity: 3, castShadow: true, targetOffset: [-120 * WORLD_SCALE, -180 * WORLD_SCALE, -80 * WORLD_SCALE], shadowMapSize: 2048, shadowCameraFar: 500 * WORLD_SCALE, shadowCameraLeft: -240 * WORLD_SCALE, shadowCameraRight: 240 * WORLD_SCALE, shadowCameraTop: 240 * WORLD_SCALE, shadowCameraBottom: -240 * WORLD_SCALE, shadowNormalBias: 0.04 } },
         } },
         { id: 'terrain-sky', name: 'Sky fill', components: {
-            light: { type: 'HemisphereLight', properties: { color: '#c5ddff', groundColor: '#77705d', intensity: 1.8 } },
+            light: { type: 'HemisphereLight', properties: { skyColor: '#c5ddff', groundColor: '#77705d', intensity: 1.8 } },
         } },
     ] },
 };

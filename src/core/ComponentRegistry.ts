@@ -3,12 +3,21 @@ import type { BufferGeometry } from "three";
 import type { FC } from "react";
 import type { GameObject } from "./types.js";
 
+export interface GeometryModifier {
+    type: string;
+    modify: NonNullable<Component['modifyGeometry']>;
+    properties: Record<string, unknown>;
+    context: { scale: readonly [number, number, number] };
+}
+
 /** Props every component View receives from the renderer. */
 export interface ComponentViewProps<P = Record<string, unknown>> {
 	/** This component's properties with schema defaults resolved. */
 	properties: IsAny<P> extends true ? P : Required<P>;
 	/** False while disabled or preparing; Views that opt into staying mounted must gate behavior with this value. */
 	enabled: boolean;
+    /** Resolved node-local modifiers, supplied to geometry views in authored order. */
+    geometryModifiers?: readonly GeometryModifier[];
 	/** Children to render for components that wrap the current subtree. */
 	children?: React.ReactNode;
 }
@@ -144,27 +153,24 @@ export function getComponentDefaultProperties(
 	component: Component<any> | undefined,
 	properties: Record<string, any> = {},
 ): Record<string, any> {
-	if (component) {
-		return Object.entries(component.properties).reduce<Record<string, unknown>>((defaults, [name, definition]) => {
-			const value = (definition as { default: ComponentPropertyDefault<unknown> }).default;
-			defaults[name] = typeof value === "function"
-				? value({ ...defaults, ...properties })
-				: value;
-			return defaults;
-		}, {});
-	}
-
-	return {};
+    const defaults: Record<string, unknown> = {};
+    if (!component) return defaults;
+    for (const name of Object.keys(component.properties)) {
+        const value = component.properties[name].default;
+        defaults[name] = typeof value === 'function' ? value({ ...defaults, ...properties }) : value;
+    }
+    return defaults;
 }
 
-export function resolveComponentProperties<P extends object>(
-	component: Component<P> | undefined,
-	properties: P,
-): P {
-	// Undefined is an unset field, including patches made before JSON serialization.
-	const authored = Object.fromEntries(Object.entries(properties).flatMap(([key, value]) => value !== undefined ? [[key, value]]
-        : component?.properties[key as keyof P]?.undefinedAsNull ? [[key, null]] : []));
-	return { ...getComponentDefaultProperties(component, authored), ...authored } as P;
+export function resolveComponentProperties<P extends object>(component: Component<P> | undefined, properties: P): P {
+    // Unset fields must be resolved before dependent defaults run.
+    const authored = { ...properties } as Record<string, unknown>;
+    for (const key of Object.keys(authored)) {
+        if (authored[key] !== undefined) continue;
+        if (component?.properties[key as keyof P]?.undefinedAsNull) authored[key] = null;
+        else delete authored[key];
+    }
+    return { ...getComponentDefaultProperties(component, authored), ...authored } as P;
 }
 
 export function canAddComponentToNode(node: GameObject, component: Component<any> | undefined, allComponents = REGISTRY, rootId?: string) {

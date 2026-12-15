@@ -66,9 +66,13 @@ export function useModelAsset(path?: string | null): Object3D | null {
     return model ?? loaded;
 }
 
+export function useRegisteredTexture(path?: string | null) {
+    return useStore(useAssetStore(), s => path ? s.textures[path] ?? null : null);
+}
+
 /** Render-time dependency: URL textures suspend, runtime replacements are immediately available. */
 export function useTextureAsset(path?: string | null): Texture | null {
-    const texture = useStore(useAssetStore(), s => path ? s.textures[path] ?? null : null);
+    const texture = useRegisteredTexture(path);
     const loaded = useAsset('texture', texture ? null : path);
     return texture ?? loaded;
 }

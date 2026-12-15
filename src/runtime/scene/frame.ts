@@ -4,8 +4,6 @@ import type { RenderCallback, RootStore } from '@react-three/fiber';
 export const framePriority = {
     gameplay: -1,
     followCamera: -0.75,
-    streamingPlacements: -0.5,
-    streamingAdmission: -0.25,
 } as const;
 
 /** Resume preparation after the browser has had a chance to present a frame. */

@@ -1,5 +1,5 @@
 export {
-	getComponents,
+	getComponents, getComponentRegistryVersion, isBuiltInComponent,
 	getComponentDefaultProperties,
 	getComponent,
 	registerComponent,
@@ -14,11 +14,12 @@ export type {
 	ComponentPropertyOption,
 	ComponentPropertyType,
 	ComponentViewProps,
+	GeometryModifier,
 	NodeInteractionHandlers,
 } from "./ComponentRegistry.js";
 
 export { resolveInlinePrefab } from "./inlinePrefabs.js";
-export { normalizePrefab, denormalizePrefab } from "./prefab.js";
+export { normalizePrefab, denormalizePrefab, nodesInDocumentOrder, getMaterialDefinition } from "./prefab.js";
 export type { PrefabState, PrefabNodeRecord } from "./prefab.js";
 export type {
 	ComponentData,

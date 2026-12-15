@@ -216,7 +216,7 @@ function ModelComponentEditor({ properties, node, update }: ComponentEditorProps
                     positionSnap={positionSnap}
                 />
             )}
-            <MeshFields properties={properties} update={update} instancing={properties.repeat === true} />
+            <MeshFields properties={properties} update={update} />
         </FieldGroup>
     );
 }

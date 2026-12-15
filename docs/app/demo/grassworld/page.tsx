@@ -13,6 +13,11 @@ import {
     PlayerPositionSyncComponent,
 } from "./components/RollingBall";
 
+registerComponent(Box3DPhysicsComponent);
+registerComponent(BallInputComponent);
+registerComponent(PlayerPositionSyncComponent);
+registerComponent(WaterComponent);
+
 const grassWorldConfig = {
     mapSize: 512,
     waterLevel: -0.7,
@@ -30,14 +35,6 @@ const grassWorldPrefab: Prefab = {
         name: "Grass World",
         components: {
             rendering: { type: 'RenderSettings', properties: { exposure: 1.5, shadows: true, shadowMapType: 'pcf' } },
-            transform: {
-                type: "Transform",
-                properties: {
-                    position: [0, 0, 0],
-                    rotation: [0, 0, 0],
-                    scale: [1, 1, 1],
-                },
-            },
         },
         children: [
             { id: 'grassworld-water', name: 'Water', components: {
@@ -57,10 +54,6 @@ const grassWorldPrefab: Prefab = {
                         id: "grassworld-sky",
                         name: "Muted Meadow Sky",
                         components: {
-                            transform: {
-                                type: "Transform",
-                                properties: { position: [0, 0, 0], rotation: [0, 0, 0], scale: [1, 1, 1] },
-                            },
                             geometry: {
                                 type: "Geometry",
                                 properties: { geometryType: "sphere", args: [170, 24, 12], castShadow: false, receiveShadow: false },
@@ -81,8 +74,6 @@ const grassWorldPrefab: Prefab = {
                         type: "Transform",
                         properties: {
                             position: [-8, terrainHeight(-8, 0) + 0.5, 0],
-                            rotation: [0, 0, 0],
-                            scale: [1, 1, 1],
                         },
                     },
                     geometry: {
@@ -124,8 +115,6 @@ const grassWorldPrefab: Prefab = {
                         type: "Transform",
                         properties: {
                             position: [-8, terrainHeight(-8, 0) + 16, 20],
-                            rotation: [0, 0, 0],
-                            scale: [1, 1, 1],
                         },
                     },
                     camera: {
@@ -195,10 +184,7 @@ const grassWorldPrefab: Prefab = {
     },
 };
 
-
-
 export default function GrassWorldDemo() {
-
     return (
         <main className="h-screen w-screen bg-sky-300">
             <PrefabEditor
@@ -228,9 +214,3 @@ export default function GrassWorldDemo() {
         </main>
     );
 }
-
-registerComponent(Box3DPhysicsComponent);
-registerComponent(BallInputComponent);
-registerComponent(PlayerPositionSyncComponent);
-
-registerComponent(WaterComponent);

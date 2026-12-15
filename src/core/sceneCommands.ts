@@ -5,7 +5,7 @@ import { findComponentEntry, type ComponentData, type GameObject, type Prefab } 
 import { composeTransform, computeParentWorldMatrix } from "./transforms.js";
 import { createPrefabStore } from "./prefabStore.js";
 import { createPrefabDocumentApi } from './prefabDocumentApi.js';
-import { packedReference, cloneComponentsForDuplicate, collectSubtreeIds, normalizePrefab, denormalizePrefab, samePrefabValue, isDescendant, type PrefabState } from './prefab.js';
+import { cloneSubtree, collectSubtreeIds, normalizePrefab, denormalizePrefab, samePrefabValue, isDescendant, type PrefabState } from './prefab.js';
 
 type Vec3 = [number, number, number];
 export type SceneCommand =
@@ -174,12 +174,7 @@ export function evaluateSceneCommandState(initial: PrefabState, input: unknown):
                     id(command.newId);
                     const destination = command.parentId ?? parentId;
                     lookup(destination);
-                    const copy = (sourceId: string): GameObject => ({
-                        ...(state.nodesById[sourceId].packed ? packedReference(state.nodesById[sourceId]) : { ...structuredClone(state.nodesById[sourceId]), components: cloneComponentsForDuplicate(state.nodesById[sourceId].components) }),
-                        id: sourceId === node.id ? command.newId : `${command.newId}/${sourceId}`,
-                        children: state.nodesById[sourceId].packed ? undefined : state.childIdsById[sourceId].map(copy),
-                    });
-                    const duplicated = copy(node.id);
+                    const duplicated = cloneSubtree(state, node.id, command.newId);
                     validateNode(duplicated, new Set(), state.nodesById, state.rootId);
                     document.add(duplicated, destination);
                     created.push(...collectSubtreeIds(duplicated.id, staging.getState().childIdsById));

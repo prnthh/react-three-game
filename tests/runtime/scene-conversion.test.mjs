@@ -70,10 +70,10 @@ test('headless preparation rejects browser-only terrain instead of succeeding wi
     await assert.rejects(createHeadlessScene({ root: { id: 'world', children: [terrain] } }), /Terrain.*canvas image adapter/);
 });
 
-test('headless scenes retain repeated source meshes without an instancing opt-out', async () => {
+test('headless scenes retain repeated source meshes even with instancing requested', async () => {
     const host = await createHeadlessScene({ root: { id: 'root', children: Array.from({ length: 10 }, (_, index) => ({
         id: `box-${index}`, name: `Box ${index}`, components: {
-            geometry: { type: 'Geometry', properties: {} },
+            geometry: { type: 'Geometry', properties: { instanced: true } },
             material: { type: 'Material', properties: { name: 'shared', color: '#806040' } },
         },
     })) } });

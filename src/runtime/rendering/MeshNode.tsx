@@ -1,25 +1,12 @@
-import type { MeshProperties } from "./meshProperties.js";
-import { useLayoutEffect, useRef, type PropsWithChildren } from 'react';
-
+import { useRef, type PropsWithChildren } from 'react';
 import type { Mesh } from 'three';
-
-import { useGameObject, useNode } from '../scene/SceneContext.js';
-
-import { useMeshInstanceRegistration, useInvalidateMeshInstances } from '../rendering/MeshInstanceProvider.js';
+import { MeshInstanceSource } from './MeshInstanceProvider.js';
+import type { MeshProperties } from './meshProperties.js';
 
 export function MeshNode({ properties, children }: PropsWithChildren<{ properties: MeshProperties }>) {
-    const isSelected = useNode(node => node.isSelected);
-    const { id: runtimeNodeId } = useGameObject();
     const mesh = useRef<Mesh>(null);
     const visible = properties.visible !== false;
-    const invalidateInstances = useInvalidateMeshInstances();
-    useLayoutEffect(() => invalidateInstances(), [invalidateInstances, properties.frustumCulled, properties.castShadow, properties.receiveShadow]);
-    useMeshInstanceRegistration(
-        runtimeNodeId,
-        mesh,
-        properties.instanced !== false && visible && !properties.emitClickEvent && !isSelected,
-    );
-    return (
+    return <>
         <mesh
             ref={mesh}
             visible={visible}
@@ -29,5 +16,6 @@ export function MeshNode({ properties, children }: PropsWithChildren<{ propertie
         >
             {children}
         </mesh>
-    );
+        {properties.instanced === true && visible && <MeshInstanceSource source={mesh} properties={properties} />}
+    </>;
 }

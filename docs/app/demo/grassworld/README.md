@@ -1,9 +1,6 @@
 # Streamed world
 
-Open `/demo/grassworld`. The page owns the terrain window, collider lifetime,
-player controls and vegetation. Grass and flowers use dense billboard blades,
-layered wind and recovering trails. These are demo features; for the library's
-static-prefab residency, see the [prefab guide](../../../PREFABS.md#automatically-stream-static-scenery).
+Open `/demo/grassworld`. The [prefab](page.tsx) defines the ball, camera, water and lighting. [GrassWorld](GrassWorld.tsx) manages the terrain window and vegetation. See [scheduling subtree changes](../../../PREFABS.md#schedule-subtree-changes) for the library's mount and unmount budget.
 
 ## Reuse the water component
 

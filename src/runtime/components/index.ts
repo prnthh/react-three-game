@@ -29,7 +29,7 @@ import SkyComponent from './SkyComponent.js';
 import DiffuseLightProbeComponent from './DiffuseLightProbeComponent.js';
 import RenderSettingsComponent from './RenderSettingsComponent.js';
 import PostProcessingComponent from './PostProcessingComponent.js';
-import ChunkSettingsComponent from './ChunkSettingsComponent.js';
+import InstanceSettingsComponent from './InstanceSettingsComponent.js';
 import { registerBuiltInComponents as registerDefaults, type Component } from "../../core/ComponentRegistry.js";
 
 // Built-in definitions; this order controls their editor display.
@@ -66,7 +66,7 @@ export const builtInComponents: readonly Component<any>[] = [
 	DiffuseLightProbeComponent,
 	RenderSettingsComponent,
 	PostProcessingComponent,
-	ChunkSettingsComponent,
+	InstanceSettingsComponent,
 	FogComponent,
 	CameraComponent,
 	CameraFollowComponent,

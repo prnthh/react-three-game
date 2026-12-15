@@ -18,7 +18,7 @@ function MeshFields({ properties, update, instancing = true, frustumCulledDefaul
                 <BooleanField name="castShadow" label="Cast Shadow" values={properties} onChange={update} fallback />
                 <BooleanField name="receiveShadow" label="Receive Shadow" values={properties} onChange={update} fallback />
                 <BooleanField name="frustumCulled" label="Frustum Culling" values={properties} onChange={update} fallback={frustumCulledDefault} />
-                {instancing && <BooleanField name="instanced" label="Allow Instancing" values={properties} onChange={update} fallback />}
+                {instancing && <BooleanField name="instanced" label="Instanced" values={properties} onChange={update} fallback={false} />}
                 <BooleanField name="emitClickEvent" label="Emit Click Event" values={properties} onChange={update} fallback={false} />
                 {properties.emitClickEvent ? (
                     <StringField

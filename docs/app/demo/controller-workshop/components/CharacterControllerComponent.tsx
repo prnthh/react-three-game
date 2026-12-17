@@ -74,12 +74,16 @@ function CharacterControllerView({ properties, enabled, children }: ComponentVie
     }, [playing, status, reportStatus, runSpeed, lookHint]);
     useEffect(() => {
         if (!playing || !physics || !object.transform) return;
-        object.transform.getWorldPosition(position);
+        const transform = object.transform;
+        const spawn = transform.position.clone();
+        transform.getWorldPosition(position);
         const actor = physics.createCharacter(position.toArray(), radius, height, pushForce);
         character.current = actor;
         view.current = { yaw: 0, pitch: cameraDistance > 0 ? -.18 : 0, jump: false };
         return () => {
             actor.dispose();
+            transform.position.copy(spawn);
+            transform.updateMatrixWorld(true);
             character.current = null;
             keys.current.clear();
         };
@@ -164,25 +168,23 @@ function CharacterControllerView({ properties, enabled, children }: ComponentVie
         const yaw = view.current.yaw, speed = Math.max(0, running ? runSpeed : properties.speed) / length;
         const x = (right * Math.cos(yaw) - forward * Math.sin(yaw)) * speed;
         const z = (-right * Math.sin(yaw) - forward * Math.cos(yaw)) * speed;
-        const [previousX, , previousZ] = actor.position;
         const steps = Math.max(1, Math.ceil(dt / (1 / 60)));
         for (let i = 0; i < steps; i++) {
             actor.step(x, z, view.current.jump ? Math.max(0, properties.jumpSpeed) : 0, dt / steps, properties.airAcceleration);
             view.current.jump = false;
         }
-        position.fromArray(actor.position);
+        position.fromArray(actor.renderPosition);
         transform.parent?.worldToLocal(position);
         transform.position.copy(position); transform.updateMatrixWorld(true);
         if (modelId) {
-            const dx = actor.position[0] - previousX;
-            const dz = actor.position[2] - previousZ;
-            const moveSpeed = Math.hypot(dx, dz) / dt;
+            const [dx, , dz] = actor.planarVelocity;
+            const moveSpeed = Math.hypot(dx, dz);
             const body = model.transform;
             if (body && firstPerson) body.rotation.y = yaw + Math.PI;
             else if (body && moveSpeed > .15) body.rotation.y = Math.atan2(dx, dz);
             if (mesh) playLocomotion(mesh, moveSpeed, forward, right, runSpeed > 0 ? running : moveSpeed > 3, firstPerson, actor.jumpProgress);
         }
-    }, -2);
+    }, -.7);
 
     useFrame(() => {
         const actor = character.current, activeCamera = camera.current;
@@ -204,14 +206,15 @@ function CharacterControllerView({ properties, enabled, children }: ComponentVie
         }
 
         const { origin, direction, rayDirection } = followCamera;
-        origin[0] = actor.position[0];
-        origin[1] = actor.position[1] + eyeHeight;
-        origin[2] = actor.position[2];
+        const [x, y, z] = actor.renderPosition;
+        origin[0] = x;
+        origin[1] = y + eyeHeight;
+        origin[2] = z;
         direction.set(0, 0, 1).applyEuler(activeCamera.rotation).toArray(rayDirection);
         const hit = actor.cameraDistance(origin, rayDirection, cameraDistance);
         const distance = hit < cameraDistance ? Math.max(0, hit - .15) : cameraDistance;
         activeCamera.position.addScaledVector(direction, distance);
-    }, -1.5);
+    }, -.6);
 
     return <>
         <PerspectiveCamera ref={camera} makeDefault={playing} position={[0, eyeHeight, cameraDistance]} fov={65} near={.05} far={2000} />

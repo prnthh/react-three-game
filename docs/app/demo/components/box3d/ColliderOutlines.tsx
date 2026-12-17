@@ -74,10 +74,9 @@ export function ColliderOutlines({ world }: { world: Box3DWorld }) {
                 lines.set(body, line);
                 scene.add(line);
             }
-            b3.b3Body_GetPosition(position, body);
-            b3.b3Body_GetRotation(rotation, body);
-            line.position.fromArray(position);
-            line.quaternion.fromArray(rotation);
+            const target = world.renderTarget(body);
+            line.position.fromArray(target?.position ?? b3.b3Body_GetPosition(position, body));
+            line.quaternion.fromArray(target?.quaternion ?? b3.b3Body_GetRotation(rotation, body));
         }
     }, -.75);
     return null;

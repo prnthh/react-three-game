@@ -341,6 +341,57 @@
             }
           }
         }
+      },
+      {
+        "id": "moving-platform",
+        "name": "Moving Platform",
+        "components": {
+          "transform": {
+            "type": "Transform",
+            "properties": {
+              "position": [
+                10,
+                0.85,
+                -4.5
+              ]
+            }
+          },
+          "geometry": {
+            "type": "Geometry",
+            "properties": {
+              "args": [
+                3,
+                0.3,
+                3
+              ]
+            }
+          },
+          "material": {
+            "type": "Material",
+            "properties": {
+              "name": "moving-platform",
+              "color": "#12a79e",
+              "roughness": 0.9
+            }
+          },
+          "physics": {
+            "type": "Box3DPhysics",
+            "properties": {
+              "type": "kinematicPosition"
+            }
+          },
+          "movement": {
+            "type": "MovingPlatform",
+            "properties": {
+              "offset": [
+                -20,
+                0,
+                0
+              ],
+              "period": 24
+            }
+          }
+        }
       }
     ]
   }

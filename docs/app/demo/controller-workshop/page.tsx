@@ -8,10 +8,12 @@ import { registerComponent, ShadowCascadeDebugContext, type ShadowCascadeInfo } 
 import { BASE_PATH } from '../../basePath';
 import { Box3DPhysicsComponent } from '../components/box3d/Box3DPhysicsComponent';
 import { Box3DRuntime, ColliderOutlinesContext } from '../components/box3d/Box3DRuntime';
+import { MovingPlatformComponent } from './components/MovingPlatformComponent';
 import { CharacterControllerComponent } from './components/CharacterControllerComponent';
 
 registerComponent(Box3DPhysicsComponent);
 registerComponent(CharacterControllerComponent);
+registerComponent(MovingPlatformComponent);
 
 export default function ControllerWorkshop() {
     const [showOutlines, setShowOutlines] = useState(false);
@@ -28,7 +30,7 @@ export default function ControllerWorkshop() {
         </ColliderOutlinesContext.Provider>
         <div className="absolute bottom-4 right-2 z-10 flex flex-wrap items-end gap-2 text-xs text-white"
             style={{ left: process.env.NODE_ENV === 'development' ? 68 : 16 }}>
-            <DebugToggle label="Collider outlines" shortcut="C" active={showOutlines} toggle={setShowOutlines} />
+            <DebugToggle label="Collider outlines" active={showOutlines} toggle={setShowOutlines} />
             <div className="flex flex-col gap-2">
                 {showCascades && <div className="rounded-md bg-zinc-950/90 px-3 py-2 tabular-nums shadow">
                     {ranges.length === 0 && 'No active cascades'}
@@ -39,7 +41,7 @@ export default function ControllerWorkshop() {
                             <span className="ml-auto text-zinc-300">{size}²</span>
                         </div>)}
                 </div>}
-                <DebugToggle label="Shadow cascades" shortcut="V" active={showCascades} toggle={setShowCascades} />
+                <DebugToggle label="Shadow cascades" active={showCascades} toggle={setShowCascades} />
             </div>
         </div>
     </main>;

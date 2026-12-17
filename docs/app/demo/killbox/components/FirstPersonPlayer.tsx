@@ -14,7 +14,7 @@ import type { Group, Intersection, Material, Object3D } from "three";
 import { withBasePath } from "../../../basePath";
 import type { NPCManagerRef } from "./NPCManager";
 import { PLAYER_CONTROLLER_COMPONENT, type FirstPersonPlayerRef, type PlayerControllerProperties, type PlayerRegistration } from "./playerState";
-import { createPlatformSupport } from "./platformSupport";
+import { createPlatformSupport } from "../../components/box3d/platformSupport";
 import { GrabArms, NPCAimSystem } from "./PlayerInteractions";
 
 const DEFAULT_FLOOR_MATERIAL_NAME = "default";

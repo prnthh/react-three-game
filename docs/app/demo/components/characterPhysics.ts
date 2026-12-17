@@ -5,6 +5,10 @@ export const DEFAULT_AIR_ACCELERATION = 6;
 
 export type CharacterBody = {
     readonly position: Position;
+    /** Presentation pose, including movement since the last fixed physics tick. */
+    readonly renderPosition: Position;
+    /** Local movement excludes the displacement of the supporting platform. */
+    readonly planarVelocity: Position;
     /** Null outside an accepted jump. Takeoff is 0, the apex is .5. */
     readonly jumpProgress: number | null;
     step(x: number, z: number, jumpSpeed: number, dt: number, airAcceleration?: number): void;

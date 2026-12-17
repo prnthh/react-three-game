@@ -1,6 +1,7 @@
 import type { b3BodyDef, b3BodyId, b3HullData, b3MeshData, b3Quat, b3ShapeDef, b3ShapeId, b3Transform } from 'box3d.js/inline';
 import { b3, CapsuleMover, type Position } from 'react-three-game/physics';
 import type { ContactEventPayload, GameEvents } from 'react-three-game/viewer';
+import { createPlatformSupport } from './platformSupport';
 import { DEFAULT_AIR_ACCELERATION, type CharacterBody, type CharacterPhysics } from '../characterPhysics';
 
 const GRAVITY = -9.81;
@@ -126,6 +127,13 @@ export class Box3DWorld implements CharacterPhysics {
     getBody(nodeId: string) { return this.nodes.get(nodeId) ?? null; }
     bodyInfo(body: b3BodyId) { return this.bodies.get(body.index1); }
     setTarget(body: b3BodyId, pose: b3Transform) { this.targets.set(body, pose); }
+
+    // Contacts return a fresh handle, while targets are keyed by the original body.
+    renderTarget(body: b3BodyId) {
+        const info = this.bodyInfo(body);
+        return info && this.targets.get(info.body);
+    }
+
     ray(origin: Position, translation: Position, accept: (body: b3BodyId) => boolean, maskBits = SOLID) {
         let hit: { body: b3BodyId; fraction: number } | null = null;
         b3.b3World_CastRay(this.world, origin, translation, { ...b3.b3DefaultQueryFilter(), maskBits },
@@ -164,7 +172,9 @@ export class Box3DWorld implements CharacterPhysics {
         this.clock += Math.min(delta, .1);
         const steps = Math.floor((this.clock + 1e-9) / STEP);
         if (!steps) return;
-        for (const [body, target] of this.targets) b3.b3Body_SetTargetTransform(body, target, steps * STEP, true);
+        // The target is sampled at render time. Include the fractional step when deriving
+        // velocity so a frame spanning one or two ticks produces the same takeoff speed.
+        for (const [body, target] of this.targets) b3.b3Body_SetTargetTransform(body, target, this.clock, true);
         for (let i = 0; i < steps; i++) {
             b3.b3World_Step(this.world, STEP, 4);
             if (this.events) this.publishEvents(this.events);
@@ -251,23 +261,38 @@ export class Box3DWorld implements CharacterPhysics {
 
     createCharacter(center: Position, radius: number, height: number, pushForce: number): CharacterBody {
         const move = this.createMover(radius, pushForce);
+        const support = createPlatformSupport();
+        const platformVelocity: Position = [0, 0, 0];
+        const planarVelocity: Position = [0, 0, 0];
+        let floor: b3BodyId | null = null;
+        const findFloor: MoverContact = (shape, normal) => {
+            if (normal[1] > .65) floor = b3.b3Shape_GetBody(shape);
+        };
+        const world = this;
         const halfHeight = height / 2;
         const body = pushForce > 0 ? this.createCapsule(radius, halfHeight - radius, {
             position: center, type: KINEMATIC, category: PLAYER, friction: 0,
         }) : null;
         let feet: Position = [center[0], center[1] - halfHeight, center[2]];
         let grounded = false;
-        let vx = 0, vy = 0, vz = 0;
+        let vy = 0;
         let launchSpeed = 0;
         const query = { ...b3.b3DefaultQueryFilter(), maskBits: SOLID };
         return {
             position: center,
+            get renderPosition() {
+                const target = support.body && world.renderTarget(support.body);
+                return target ? support.project(center, target) : center;
+            },
+            planarVelocity,
             get jumpProgress() {
                 // Hold the landing pose on long drops and follow early impacts.
                 if (grounded || launchSpeed <= 0) return null;
                 return Math.min(1, (1 - vy / launchSpeed) / 2);
             },
             step: (x, z, jumpSpeed, dt, airAcceleration = DEFAULT_AIR_ACCELERATION) => {
+                const carry = support.carry(feet);
+                let [vx, , vz] = planarVelocity;
                 if (grounded) {
                     launchSpeed = jumpSpeed;
                     vy = jumpSpeed;
@@ -287,18 +312,27 @@ export class Box3DWorld implements CharacterPhysics {
                         vz += dz * fraction;
                     }
                 }
+                const jumping = grounded && jumpSpeed > 0;
+                if (jumping && support.body) {
+                    b3.b3Body_GetWorldPointVelocity(platformVelocity, support.body, feet);
+                    vx += platformVelocity[0];
+                    vy += platformVelocity[1];
+                    vz += platformVelocity[2];
+                }
                 vy += GRAVITY * dt;
-                const motion = move(feet, height, [vx, vy, vz], dt);
-                const moved = motion.position.some((value, i) => value !== feet[i]);
+                floor = null;
+                const motion = move(feet, height, [vx, vy, vz], dt, findFloor);
+                const moved = carry.lengthSq() > 0 || motion.position.some((value, i) => value !== feet[i]);
                 feet = motion.position;
                 // Carry the slide along a wall, never the velocity into it.
-                vx = motion.velocity[0];
-                vz = motion.velocity[2];
+                planarVelocity[0] = motion.velocity[0];
+                planarVelocity[2] = motion.velocity[2];
                 // A slope can redirect horizontal movement upward. Keep only jump or fall velocity.
                 vy = vy > 0
                     ? Math.max(0, Math.min(vy, motion.velocity[1]))
                     : Math.min(0, Math.max(vy, motion.velocity[1]));
-                grounded = motion.grounded;
+                grounded = !jumping && motion.grounded;
+                support.capture(grounded ? floor : null);
                 center[0] = feet[0];
                 center[1] = feet[1] + halfHeight;
                 center[2] = feet[2];

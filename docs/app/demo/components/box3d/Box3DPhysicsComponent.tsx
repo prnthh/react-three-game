@@ -141,9 +141,14 @@ function Box3DPhysicsView({ properties, children }: ComponentViewProps<Propertie
     const object = useGameObject();
     const editMode = useNode(node => node.editMode);
     const world = useBox3D();
+    const drivingTarget = !editMode && properties.type === 'kinematicPosition';
     const state = useRef<{ body: b3BodyId; origin: Position } | null>(null);
     const sync = useMemo(createBodyPoseSync, []);
-    const pose = useMemo(() => ({ position: new Vector3(), rotation: new Quaternion(), offset: new Vector3() }), []);
+    const pose = useMemo(() => ({
+        position: new Vector3(), rotation: new Quaternion(), offset: new Vector3(),
+        target: { position: [0, 0, 0] as Position, quaternion: [0, 0, 0, 1] as b3Quat },
+    }), []);
+    // On returning to Edit, rebuild at the restored transform and discard the last target.
     useEffect(() => {
         if (!world?.active || !object.transform) return;
         const transform = object.transform;
@@ -158,14 +163,16 @@ function Box3DPhysicsView({ properties, children }: ComponentViewProps<Propertie
             if (state.current) world.removeBody(state.current.body);
             state.current = null;
         };
-    }, [world, object, properties]);
+    }, [world, object, properties, drivingTarget]);
     useFrame(() => {
-        if (editMode || properties.type !== 'kinematicPosition' || !world?.active || !state.current || !object.transform) return;
+        if (!drivingTarget || !world?.active || !state.current || !object.transform) return;
         const { body, origin } = state.current;
         object.transform.getWorldQuaternion(pose.rotation);
         object.transform.getWorldPosition(pose.position);
         pose.position.sub(pose.offset.fromArray(origin).applyQuaternion(pose.rotation));
-        world.setTarget(body, { position: pose.position.toArray(), quaternion: pose.rotation.toArray() });
+        pose.position.toArray(pose.target.position);
+        pose.rotation.toArray(pose.target.quaternion);
+        world.setTarget(body, pose.target);
     }, -1.2);
     useFrame(() => {
         if (editMode || properties.type === 'fixed' || properties.type === 'kinematicPosition' || !world?.active || !state.current || !object.transform) return;

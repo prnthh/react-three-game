@@ -7,7 +7,7 @@ import { CharacterControllerComponent } from '../app/demo/controller-workshop/co
 import { Box3DWorld } from '../app/demo/components/box3d/Box3DWorld.ts';
 import { createRagdoll } from '../app/demo/components/box3d/Box3DRagdollComponent.tsx';
 import village from '../public/prefabs/village/village.json' with { type: 'json' };
-import { createPlatformSupport } from '../app/demo/killbox/components/platformSupport.ts';
+import { createPlatformSupport } from '../app/demo/components/box3d/platformSupport.ts';
 import { headLayer, setBodyShadowSide, setHeadShadowLayer } from '../app/demo/controller-workshop/components/firstPersonBody.ts';
 import { colliderEdges } from '../app/demo/components/box3d/ColliderOutlines.tsx';
 
@@ -166,6 +166,55 @@ describe('Village Box3D physics', () => {
 });
 
 describe('Moving platform support', () => {
+    for (const fps of [30, 60, 90, 120, 144, 165]) test(`rider stays aligned at peak platform speed at ${fps} FPS`, t => {
+        const world = new Box3DWorld();
+        t.after(() => world.dispose());
+        // Sample the middle of the workshop's 20 m traverse, where it moves fastest.
+        const xAt = time => 10 * Math.cos(time * Math.PI / 12);
+        const start = xAt(5);
+        const platform = world.createBox([1.5, .15, 1.5], {
+            position: [start, .85, 0], type: b3.b3BodyType.b3_kinematicBody,
+        });
+        const player = world.createCharacter([start, 2, 0], .35, 1.8, 0);
+        for (let i = 0; i < 30; i++) player.step(0, 0, 0, 1 / 60);
+        for (let frame = 1; frame <= fps; frame++) {
+            const x = xAt(5 + frame / fps);
+            world.setTarget(platform, { position: [x, .85, 0], quaternion: [0, 0, 0, 1] });
+            world.step(1 / fps);
+            player.step(0, 0, 0, 1 / fps);
+            const simulated = b3.b3Body_GetPosition([0, 0, 0], platform);
+            assert.ok(Math.abs(player.renderPosition[0] - x) < .0001);
+            assert.ok(Math.abs(player.position[0] - simulated[0]) < .0001);
+        }
+        player.step(0, 0, 5, 1 / fps);
+        assert.ok(Math.abs(player.planarVelocity[0] + 10 * Math.PI / 12) < .01);
+        assert.deepEqual(player.renderPosition, player.position);
+    });
+
+    test('the workshop player rides without walking and inherits takeoff speed', t => {
+        const world = new Box3DWorld();
+        t.after(() => world.dispose());
+        const platform = world.createBox([1.5, .15, 1.5], {
+            position: [10, .85, -4.5], type: b3.b3BodyType.b3_kinematicBody,
+        });
+        const player = world.createCharacter([10, 2, -4.5], .35, 1.8, 0);
+        const dt = 1 / 60;
+        for (let i = 0; i < 30; i++) player.step(0, 0, 0, dt);
+        for (let i = 1; i <= 90; i++) {
+            const x = 10 - i * 2 * dt;
+            world.setTarget(platform, { position: [x, .85, -4.5], quaternion: [0, 0, 0, 1] });
+            world.step(dt);
+            player.step(0, 0, 0, dt);
+            assert.ok(Math.abs(player.position[0] - x) < .01);
+            assert.ok(Math.abs(player.position[1] - 1.9) < .02);
+            assert.ok(Math.abs(player.planarVelocity[0]) < .01);
+        }
+        player.step(0, 0, 5, dt);
+        assert.ok(player.jumpProgress !== null);
+        for (let i = 1; i < 30; i++) player.step(0, 0, 0, dt);
+        assert.ok(Math.abs(player.position[0] - 6) < .01);
+    });
+
     for (const fps of [20, 60, 144]) test(`lift carries the player up, down and sideways at ${fps} FPS`, t => {
         const world = new Box3DWorld();
         t.after(() => world.dispose());

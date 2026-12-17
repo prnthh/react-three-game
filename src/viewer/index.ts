@@ -71,7 +71,8 @@ export { useInvalidateMeshInstances } from "../runtime/rendering/MeshInstancePro
 
 export { withBasePath as resolveAssetPath } from "../runtime/assets/assetPaths.js";
 
-export { CascadedDirectionalLight } from '../runtime/lighting/CascadedDirectionalLight.js';
+export { SHADOW_ONLY_LAYER } from '../runtime/components/DirectionalLightComponent.js';
+export { CascadedDirectionalLight, ShadowCascadeDebugContext, type ShadowCascadeInfo } from '../runtime/lighting/CascadedDirectionalLight.js';
 export type { CascadedDirectionalLightProps } from '../runtime/lighting/CascadedDirectionalLight.js';
 
 export { SceneRuntime } from "../runtime/SceneRuntime.js";

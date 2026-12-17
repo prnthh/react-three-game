@@ -4,7 +4,7 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "dev": "next dev --webpack",
+    "dev": "next dev --webpack --port 6001",
     "build": "next build --webpack",
     "start": "next start",
     "lint": "eslint",

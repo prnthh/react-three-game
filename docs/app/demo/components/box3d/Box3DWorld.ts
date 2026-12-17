@@ -1,7 +1,7 @@
 import type { b3BodyDef, b3BodyId, b3HullData, b3MeshData, b3Quat, b3ShapeDef, b3ShapeId, b3Transform } from 'box3d.js/inline';
 import { b3, CapsuleMover, type Position } from 'react-three-game/physics';
 import type { ContactEventPayload, GameEvents } from 'react-three-game/viewer';
-import type { CharacterBody, CharacterPhysics } from '../characterPhysics';
+import { DEFAULT_AIR_ACCELERATION, type CharacterBody, type CharacterPhysics } from '../characterPhysics';
 
 const GRAVITY = -9.81;
 const STEP = 1 / 60;
@@ -23,9 +23,17 @@ type BodyOptions = Partial<b3BodyDef> & {
     friction?: number;
     restitution?: number;
 };
+export type ColliderShape =
+    | { type: 'box'; halfSize: Position }
+    | { type: 'sphere'; radius: number }
+    | { type: 'capsule'; radius: number; halfCylinder: number }
+    | { type: 'hull'; hull: b3HullData }
+    | { type: 'mesh'; mesh: b3MeshData };
+
 type BodyInfo = Pick<BodyOptions, 'nodeId' | 'object' | 'ragdoll' | 'sensorEnter' | 'sensorExit' | 'collisionEnter' | 'collisionExit'> & {
     body: b3BodyId;
     shape: b3ShapeId;
+    collider: ColliderShape | null;
 };
 type MoverContact = (shape: b3ShapeId, normal: Position, point: Position) => void;
 const shapeKey = (shape: b3ShapeId) => `${shape.index1}:${shape.generation}`;
@@ -55,7 +63,7 @@ export class Box3DWorld implements CharacterPhysics {
         return null;
     }
 
-    private createBody(createShape: (body: b3BodyId, shape: b3ShapeDef) => b3ShapeId, {
+    private createBody(collider: ColliderShape, createShape: (body: b3BodyId, shape: b3ShapeDef) => b3ShapeId, {
         nodeId, object, ragdoll, sensor = false, category = sensor ? SENSOR : SOLID, sensorEnter, sensorExit, collisionEnter, collisionExit,
         density = 1000, friction = .5, restitution = 0, ...options
     }: BodyOptions) {
@@ -71,7 +79,7 @@ export class Box3DWorld implements CharacterPhysics {
         let shapeId: b3ShapeId;
         try { shapeId = createShape(body, shape); }
         catch (error) { b3.b3DestroyBody(body); throw error; }
-        const info = { body, shape: shapeId, nodeId, object, ragdoll, sensorEnter, sensorExit, collisionEnter, collisionExit };
+        const info = { body, shape: shapeId, collider: category === PLAYER ? null : collider, nodeId, object, ragdoll, sensorEnter, sensorExit, collisionEnter, collisionExit };
         this.bodies.set(body.index1, info);
         this.shapes.set(shapeKey(shapeId), info);
         if (nodeId) this.nodes.set(nodeId, body);
@@ -81,22 +89,22 @@ export class Box3DWorld implements CharacterPhysics {
     }
 
     createBox(halfSize: Position, options: BodyOptions = {}) {
-        return this.createBody((body, shape) => b3.b3CreateBoxShape(body, shape, ...halfSize), options);
+        return this.createBody({ type: 'box', halfSize: [...halfSize] }, (body, shape) => b3.b3CreateBoxShape(body, shape, ...halfSize), options);
     }
 
     createCapsule(radius: number, halfCylinder: number, options: BodyOptions) {
-        return this.createBody((body, shape) => b3.b3CreateCapsuleShape(body, shape,
+        return this.createBody({ type: 'capsule', radius, halfCylinder }, (body, shape) => b3.b3CreateCapsuleShape(body, shape,
             { center1: [0, -halfCylinder, 0], center2: [0, halfCylinder, 0], radius }), options);
     }
 
     createSphere(radius: number, options: BodyOptions) {
-        return this.createBody((body, shape) => b3.b3CreateSphereShape(body, shape, { center: [0, 0, 0], radius }), options);
+        return this.createBody({ type: 'sphere', radius }, (body, shape) => b3.b3CreateSphereShape(body, shape, { center: [0, 0, 0], radius }), options);
     }
 
     createConvex(hull: b3HullData | null, options: BodyOptions) {
         if (!hull) throw new Error('Box3D could not build the convex collider.');
         try {
-            const body = this.createBody((body, shape) => b3.b3CreateHullShape(body, shape, hull), options);
+            const body = this.createBody({ type: 'hull', hull }, (body, shape) => b3.b3CreateHullShape(body, shape, hull), options);
             this.shapeData.set(body.index1, () => b3.b3DestroyHull(hull));
             return body;
         } catch (error) { b3.b3DestroyHull(hull); throw error; }
@@ -106,11 +114,14 @@ export class Box3DWorld implements CharacterPhysics {
         const mesh = b3.b3CreateMesh(positions, indices);
         if (!mesh) throw new Error('Box3D could not build the triangle collider.');
         try {
-            const body = this.createBody((body, shape) => b3.b3CreateMeshShape(body, shape, mesh, [1, 1, 1]), { ...options, friction });
+            const body = this.createBody({ type: 'mesh', mesh }, (body, shape) => b3.b3CreateMeshShape(body, shape, mesh, [1, 1, 1]), { ...options, friction });
             this.shapeData.set(body.index1, () => b3.b3DestroyMesh(mesh));
             return body;
         } catch (error) { b3.b3DestroyMesh(mesh); throw error; }
     }
+
+    // The controller draws its own capsule only when the camera is outside it.
+    colliders() { return this.bodies.values(); }
 
     getBody(nodeId: string) { return this.nodes.get(nodeId) ?? null; }
     bodyInfo(body: b3BodyId) { return this.bodies.get(body.index1); }
@@ -246,18 +257,44 @@ export class Box3DWorld implements CharacterPhysics {
         }) : null;
         let feet: Position = [center[0], center[1] - halfHeight, center[2]];
         let grounded = false;
-        let vy = 0;
+        let vx = 0, vy = 0, vz = 0;
+        let launchSpeed = 0;
         const query = { ...b3.b3DefaultQueryFilter(), maskBits: SOLID };
         return {
             position: center,
-            step: (x, z, jumpSpeed, dt) => {
-                if (grounded) vy = jumpSpeed;
+            get jumpProgress() {
+                // Hold the landing pose on long drops and follow early impacts.
+                if (grounded || launchSpeed <= 0) return null;
+                return Math.min(1, (1 - vy / launchSpeed) / 2);
+            },
+            step: (x, z, jumpSpeed, dt, airAcceleration = DEFAULT_AIR_ACCELERATION) => {
+                if (grounded) {
+                    launchSpeed = jumpSpeed;
+                    vy = jumpSpeed;
+                }
+                if (grounded && (!jumpSpeed || (vx === 0 && vz === 0))) {
+                    // Keep ground controls immediate, including moving and jumping together from rest.
+                    vx = x;
+                    vz = z;
+                } else if (x || z) {
+                    // Coast without input. Releasing sprint alone shouldn't brake an airborne body.
+                    const scale = Math.max(1, Math.hypot(vx, vz) / Math.hypot(x, z));
+                    const dx = x * scale - vx, dz = z * scale - vz;
+                    const change = Math.hypot(dx, dz);
+                    if (change > 0) {
+                        const fraction = Math.min(1, Math.max(0, airAcceleration) * dt / change);
+                        vx += dx * fraction;
+                        vz += dz * fraction;
+                    }
+                }
                 vy += GRAVITY * dt;
-                const motion = move(feet, height, [x, vy, z], dt);
+                const motion = move(feet, height, [vx, vy, vz], dt);
                 const moved = motion.position.some((value, i) => value !== feet[i]);
                 feet = motion.position;
-                // A collision plane can redirect horizontal movement up a slope.
-                // Carry only jump or fall velocity into the next step.
+                // Carry the slide along a wall, never the velocity into it.
+                vx = motion.velocity[0];
+                vz = motion.velocity[2];
+                // A slope can redirect horizontal movement upward. Keep only jump or fall velocity.
                 vy = vy > 0
                     ? Math.max(0, Math.min(vy, motion.velocity[1]))
                     : Math.min(0, Math.max(vy, motion.velocity[1]));

@@ -1,3 +1,9 @@
+import { createSceneAgent } from '../../src/editor/agent/sceneAgent.ts';
+import { createPrefabStore } from '../../src/core/prefabStore.ts';
+import { createPrefabHistory } from '../../src/core/prefabHistory.ts';
+import { PrefabStoreProvider } from '../../src/runtime/prefabs/PrefabStoreContext.ts';
+import { registerComponent } from '../../src/core/ComponentRegistry.ts';
+import TerrainComponent from '../../src/runtime/components/TerrainComponent.tsx';
 import { act, createElement as h } from 'react';
 import { createRoot } from '@react-three/fiber';
 import { TerrainPaintTool, TERRAIN_PAINT_TOOL } from '../../src/editor/terrain/TerrainPaintTool.tsx';
@@ -147,6 +153,19 @@ function pointer(canvas,type,patch={}) {
     canvas.dispatchEvent(event);return event;
 }
 
+registerComponent(TerrainComponent);
+
+function paintEditor(t, store, getObject) {
+    const history = createPrefabHistory(store);
+    t.after(history.connect());
+    const service = createSceneAgent(store, () => ({
+        mode: () => 'edit', selectedId: () => null, canSave: () => false, beforeCommit() {},
+        transaction: history.transaction, undo: history.undo, redo: history.redo, history: history.getSnapshot,
+    }));
+    t.after(service.dispose);
+    return { scene: service.scene, getObject };
+}
+
 test('terrain tool captures paint, commits once, cancels safely, and leaves touch navigation available', async t=>{
     globalThis.IS_REACT_ACT_ENVIRONMENT=true;
     const previousWindow=globalThis.window;
@@ -165,12 +184,14 @@ test('terrain tool captures paint, commits once, cancels safely, and leaves touc
     const unown=registerGameObjectOwner(mesh,createGameObjectHandle('land','',objects,registry));
     const unregister=registry.register('land',TERRAIN_SURFACE_COMPONENT,surface);
     let node={id:'land',components:{surface:{type:'Terrain',properties:{}}}}, commits=0;
-    const editor={batch:fn=>fn(),getObject:()=>mesh,get:()=>node,update:(id,fn)=>{assert.equal(id,'land');node=fn(node);commits++;}};
+    const store = createPrefabStore({ root: node });
+    const editor = paintEditor(t, store, () => mesh);
+    t.after(store.subscribe(state => { node = state.nodesById.land; commits++; }));
     const unregisterTool=registerEditorTool({id:TERRAIN_PAINT_TOOL,label:'Paint',supports:()=>true,createSettings:()=>({layer:1,radius:3,strength:0.5,hardness:0.4,pressure:true}),Viewport:TerrainPaintTool,Panel:()=>null});
     const tools=createEditorToolController(()=>node);tools.activate(TERRAIN_PAINT_TOOL,'land');
     const root=createRoot(canvas);
     await root.configure({camera,gl:{render(){},setSize(){},setPixelRatio(){},domElement:canvas},size:{width:200,height:200,top:0,left:0},frameloop:'never'});
-    await act(async()=>root.render(h(EditorRefContext.Provider,{value:editor},h(EditorToolsContext.Provider,{value:tools},h(NodeComponentContext.Provider,{value:registry},h(TerrainPaintTool,{camera,controlsRef:controls}))))));
+    await act(async()=>root.render(h(PrefabStoreProvider, { store }, h(EditorRefContext.Provider,{value:editor},h(EditorToolsContext.Provider,{value:tools},h(NodeComponentContext.Provider,{value:registry},h(TerrainPaintTool,{camera,controlsRef:controls})))))));
     t.after(async()=>{await act(async()=>root.unmount());unregisterTool();unregister();unown();geometry.dispose();mesh.material.dispose();globalThis.window=previousWindow;});
     assert.equal(pointer(canvas,'pointerdown',{pointerType:'touch'}).defaultPrevented,false);
     assert.equal(commits,0);assert.equal(controls.current.enabled,true);
@@ -202,9 +223,6 @@ test('terrain tool captures paint, commits once, cancels safely, and leaves touc
 });
 
 test('a world-space stroke paints both sides of a tile seam atomically, with undo and cancellation', async t => {
-    const { createPrefabStore } = await import('../../src/core/prefabStore.ts');
-    const { createPrefabHistory } = await import('../../src/core/prefabHistory.ts');
-    const { createPrefabDocumentApi } = await import('../../src/core/prefabDocumentApi.ts');
     globalThis.IS_REACT_ACT_ENVIRONMENT = true;
     const previousWindow = globalThis.window;
     globalThis.window = new EventTarget();
@@ -214,10 +232,10 @@ test('a world-space stroke paints both sides of a tile seam atomically, with und
     const registry = createNodeComponentRegistry(), objects = createPrefabRegistry();
     const nodes = ['left', 'right'].map(id => ({ id, components: { terrain: { type: 'Terrain', properties: {} } } }));
     const store = createPrefabStore({ root: { id: 'root', children: nodes } });
-    const history = createPrefabHistory(store); t.after(history.connect());
-    const api = createPrefabDocumentApi(store);
+    const editor = paintEditor(t, store, objects.getObject);
+    const { scene } = editor;
     let batches = 0;
-    const editor = { ...api, getObject: objects.getObject, batch: fn => { batches++; api.batch(fn); } };
+    t.after(store.subscribe(() => batches++));
     const tiles = nodes.map((node, index) => {
         const mesh = new Mesh(createTerrainGeometry({ width: 16, depth: 16, segments: 2 }, null), new MeshBasicMaterial());
         mesh.position.x = index ? 8 : -8; mesh.updateMatrixWorld();
@@ -236,11 +254,11 @@ test('a world-space stroke paints both sides of a tile seam atomically, with und
     });
     t.after(registerEditorTool({ id: TERRAIN_PAINT_TOOL, label: 'Paint', supports: () => true,
         createSettings: () => ({ layer: 1, radius: 3, strength: .5, hardness: .4, pressure: true }), Viewport: TerrainPaintTool, Panel: () => null }));
-    const tools = createEditorToolController(api.get); tools.activate(TERRAIN_PAINT_TOOL, 'left');
+    const tools = createEditorToolController(id => store.getState().nodesById[id]); tools.activate(TERRAIN_PAINT_TOOL, 'left');
     const root = createRoot(canvas);
     await root.configure({ camera, gl: { render() {}, setSize() {}, setPixelRatio() {}, domElement: canvas }, size: { width: 200, height: 200, top: 0, left: 0 }, frameloop: 'never' });
-    await act(async () => root.render(h(EditorRefContext.Provider, { value: editor }, h(EditorToolsContext.Provider, { value: tools },
-        h(NodeComponentContext.Provider, { value: registry }, h(TerrainPaintTool, { camera, controlsRef: controls }))))));
+    await act(async () => root.render(h(PrefabStoreProvider, { store }, h(EditorRefContext.Provider, { value: editor }, h(EditorToolsContext.Provider, { value: tools },
+        h(NodeComponentContext.Provider, { value: registry }, h(TerrainPaintTool, { camera, controlsRef: controls })))))));
     t.after(async () => { await act(async () => root.unmount()); globalThis.window = previousWindow; });
     pointer(canvas, 'pointerdown'); // Exactly on the seam: footprint must reach both maps.
     for (const tile of tiles) assert.notDeepEqual(tile.read(), tile.initial);
@@ -248,21 +266,22 @@ test('a world-space stroke paints both sides of a tile seam atomically, with und
     pointer(canvas, 'pointerup');
     await Promise.resolve();
     assert.equal(batches, 1);
-    for (const node of nodes) assert.ok(api.get(node.id).components.terrain.properties.weightMap);
-    history.undo();
-    for (const node of nodes) assert.equal(api.get(node.id).components.terrain.properties.weightMap, undefined);
-    assert.equal(history.getSnapshot().canUndo, false, 'both maps belong to one history entry');
-    history.redo();
+    for (const node of nodes) assert.ok(scene.get({ id: node.id }).node.components.terrain.properties.weightMap);
+    scene.undo();
+    for (const node of nodes) assert.equal(scene.get({ id: node.id }).node.components.terrain.properties.weightMap, undefined);
+    assert.equal(scene.info().canUndo, false, 'both maps belong to one history entry');
+    scene.redo();
+    batches = 0;
     const committed = tiles.map(tile => tile.read());
     pointer(canvas, 'pointerdown', { clientX: 85 });
     pointer(canvas, 'pointermove', { clientX: 115 });
     pointer(canvas, 'pointercancel');
     tiles.forEach((tile, i) => assert.deepEqual(tile.read(), committed[i]));
-    assert.equal(batches, 1);
-    api.update('right', node => ({ ...node, locked: true }));
+    assert.equal(batches, 0);
+    scene.update({ id: 'right', patch: { locked: true } });
     pointer(canvas, 'pointerdown'); pointer(canvas, 'pointerup');
     assert.deepEqual(tiles[1].read(), committed[1], 'locked neighbors are excluded');
-    api.update('right', node => ({ ...node, locked: false, components: { terrain: { type: 'Terrain', properties: { layers: [{ name: 'Lava' }] } } } }));
+    scene.update({ id: 'right', patch: { locked: false }, components: { terrain: { type: 'Terrain', properties: { layers: [{ name: 'Lava' }] } } } });
     const beforeMismatch = tiles[1].read();
     pointer(canvas, 'pointerdown'); pointer(canvas, 'pointerup');
     assert.deepEqual(tiles[1].read(), beforeMismatch, 'different palettes must not receive the selected layer index');

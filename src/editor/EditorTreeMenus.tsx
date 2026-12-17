@@ -211,24 +211,23 @@ export function FileMenu({
 }: {
     onClose: () => void;
 }) {
-    const editor = useEditorRef();
-    const { basePath } = editor;
+    const { basePath, scene } = useEditorRef();
     const { createPrefab = createEmptyPrefab } = useEditorContext();
 
     const handleNew = () => {
-        editor.load(createPrefab());
+        scene.open({ prefab: createPrefab() });
         onClose();
     };
 
     const handleOpen = async () => {
         const loaded = await loadJsonFile();
         if (!loaded) return;
-        editor.load(loaded.prefab);
+        scene.open({ prefab: loaded.prefab });
         onClose();
     };
 
     const handleSave = () => {
-        void saveJson(editor.scene.export().prefab, 'prefab');
+        void saveJson(scene.export().prefab, 'prefab');
         onClose();
     };
 
@@ -236,22 +235,19 @@ export function FileMenu({
         const loaded = await loadJsonFile();
         if (!loaded) return;
 
-        try {
-            const { prefabs: manifest } = await loadAssetManifest(basePath);
-            const matched = manifest.find(entry =>
-                entry.endsWith(`/${loaded.filename}`) || entry === `/${loaded.filename}`
-            );
-            if (matched) {
-                editor.add(createNode('Packed Prefab', { prefabref: { type: 'PrefabRef', properties: { url: matched } } }));
-                onClose();
-                return;
-            }
-        } catch {
-            // manifest not available, fall through to full import
+        const manifest = await loadAssetManifest(basePath).catch(() => null);
+        const matched = manifest?.prefabs.find(entry =>
+            entry.endsWith(`/${loaded.filename}`) || entry === `/${loaded.filename}`
+        );
+        if (matched) {
+            const node = createNode('Packed Prefab', { prefabref: { type: 'PrefabRef', properties: { url: matched } } });
+            scene.create({ parentId: scene.info().rootId, node });
+            onClose();
+            return;
         }
 
         const imported = scopePrefabMaterials(loaded.prefab, crypto.randomUUID());
-        editor.add(regenerateIds(imported.root));
+        scene.create({ parentId: scene.info().rootId, node: regenerateIds(imported.root) });
         onClose();
     };
 
@@ -272,10 +268,10 @@ export function FileMenu({
                 </MenuItemButton>
             </MenuSubmenu>
             <MenuSubmenu label="Export">
-                <MenuItemButton onClick={() => { void editor.scene.downloadGLB({ filename: `${editor.scene.info().name || 'prefab'}.glb` }); onClose(); }}>
+                <MenuItemButton onClick={() => { void scene.downloadGLB({ filename: `${scene.info().name || 'prefab'}.glb` }); onClose(); }}>
                     GLB
                 </MenuItemButton>
-                <MenuItemButton onClick={() => { void editor.scene.downloadScreenshot({ filename: `${editor.scene.info().name || 'screenshot'}.png` }); onClose(); }}>
+                <MenuItemButton onClick={() => { void scene.downloadScreenshot({ filename: `${scene.info().name || 'screenshot'}.png` }); onClose(); }}>
                     PNG
                 </MenuItemButton>
             </MenuSubmenu>

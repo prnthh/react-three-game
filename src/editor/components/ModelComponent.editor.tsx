@@ -174,7 +174,7 @@ function ModelComponentEditor({ properties, node, update }: ComponentEditorProps
             return result;
         }, {});
 
-        editor.replaceNode(node.id, {
+        editor.scene.replace({ id: node.id, node: {
             ...node,
             name: node.name ?? decomposed.root.name,
             components: {
@@ -182,7 +182,7 @@ function ModelComponentEditor({ properties, node, update }: ComponentEditorProps
                 ...decomposedComponents,
             },
             children: decomposed.root.children ?? [],
-        });
+        } });
     };
 
     return (

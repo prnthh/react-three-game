@@ -28,6 +28,7 @@ describe('Editor API', () => {
         const captures = [];
         const host = {
             mode: () => 'edit',
+            openPrefab: prefab => { store.getState().replacePrefab(prefab); history.clear(); },
             selectedId: () => null,
             transaction: history.transaction,
             beforeCommit() {},
@@ -46,6 +47,47 @@ describe('Editor API', () => {
         const service = createSceneAgent(store, () => host);
         return { store, service, scene: service.scene, focused, captures };
     }
+
+    test('tree edits and additive selection use the scene API and shared history', () => {
+        const selections = [];
+        const { scene } = fixture({ setSelection: (...args) => selections.push(args) });
+        scene.select({ id: 'alpha', additive: true });
+        assert.deepEqual(selections, [['alpha', true]]);
+        const children = () => scene.get({ id: 'root' }).node.childIds;
+        const revision = scene.info().revision;
+        const [copy] = scene.duplicate({ id: 'alpha', expectedRevision: revision }).createdIds;
+        assert.deepEqual(children(), ['alpha', copy, 'beta']);
+        assert.equal(scene.get({ id: copy }).node.name, 'Alpha wall Copy');
+        const move = { ids: [copy, 'beta'], position: 'before', targetId: 'alpha' };
+        assert.throws(() => scene.reorder({ ...move, expectedRevision: revision }), /revision conflict/);
+        scene.reorder(move);
+        assert.deepEqual(children(), [copy, 'beta', 'alpha']);
+        scene.undo();
+        assert.deepEqual(children(), ['alpha', copy, 'beta']);
+        scene.undo();
+        assert.deepEqual(children(), ['alpha', 'beta']);
+        scene.redo();
+        assert.equal(scene.reorder({ ids: ['alpha'], targetId: copy, position: 'inside' }).changed, true);
+        assert.equal(scene.get({ id: 'alpha' }).node.parentId, copy);
+    });
+
+    test('opening a file starts fresh and preserves editable JSON for missing component types', () => {
+        const { scene } = fixture();
+        const component = { type: 'AppOnly', properties: { speed: 1 } };
+        const prefab = { root: { id: 'custom', components: { app: component } } };
+        const expectedRevision = scene.info().revision;
+        scene.remove({ id: 'alpha' });
+        assert.throws(() => scene.open({ prefab, expectedRevision }), /revision conflict/);
+        scene.open({ prefab });
+        component.properties.speed = 2;
+        assert.equal(scene.get({ id: 'custom' }).node.components.app.properties.speed, 1);
+        scene.setComponent({ id: 'custom', key: 'app', component });
+        assert.equal(scene.get({ id: 'custom' }).node.components.app.properties.speed, 2);
+        assert.throws(() => scene.setComponent({ id: 'custom', key: 'new', component }), /Unknown component/);
+        scene.undo();
+        assert.equal(scene.get({ id: 'custom' }).node.components.app.properties.speed, 1);
+        assert.equal(scene.info().canUndo, false);
+    });
 
     test('analysis skips inactive subtrees and counts every model and light by type', () => {
         const { scene, store } = fixture();

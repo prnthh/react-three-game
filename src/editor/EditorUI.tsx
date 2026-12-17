@@ -86,14 +86,9 @@ function EditorUI({
     const selectedNode = usePrefabStore(state => selectedId ? state.nodesById[selectedId] ?? null : null);
     const editor = useEditorRef();
 
-    const updateNodeHandler = (update: (n: GameObjectType) => GameObjectType) => {
-        if (!selectedId) return;
-        editor.update(selectedId, update);
-    };
-
     const deleteNodeHandler = () => {
         if (!selectedId || selectedId === rootId) return;
-        editor.remove(selectedId);
+        editor.scene.remove({ id: selectedId });
     };
 
     return <div aria-label="Scene editor panels" style={{
@@ -111,7 +106,7 @@ function EditorUI({
             />
             <AddNodePicker onAdd={preset => {
                 const node = preset.create();
-                editor.add(node, rootId);
+                editor.scene.create({ node, parentId: rootId });
                 setSelectedId(node.id);
             }} />
         </div>
@@ -124,7 +119,6 @@ function EditorUI({
                 <NodeInspector
                     key={selectedNode.id}
                     node={selectedNode}
-                    updateNode={updateNodeHandler}
                     deleteNode={deleteNodeHandler}
                 />
             )}
@@ -135,14 +129,14 @@ function EditorUI({
 
 function NodeInspector({
     node,
-    updateNode,
     deleteNode,
 }: {
     node: GameObjectType;
-    updateNode: (update: (n: GameObjectType) => GameObjectType) => void;
     deleteNode: () => void;
 }) {
     const rootId = usePrefabStore(state => state.rootId);
+    const { scene } = useEditorRef();
+    const id = node.id;
     const ALL_COMPONENTS = getComponents();
     const allKeys = Object.keys(ALL_COMPONENTS);
     const available = allKeys.filter(k => canAddComponentToNode(node, ALL_COMPONENTS[k], ALL_COMPONENTS, rootId));
@@ -164,11 +158,18 @@ function NodeInspector({
 
             <input
                 style={base.input}
-                value={node.name ?? ""}
-                placeholder='Node name'
-                onChange={e =>
-                    updateNode(n => ({ ...n, name: e.target.value }))
-                }
+                key={node.name}
+                defaultValue={node.name ?? ""}
+                placeholder="Node name"
+                onBlur={event => {
+                    const name = event.currentTarget.value;
+                    if (name !== (node.name ?? '')) scene.update({ id, patch: { name } });
+                }}
+                onKeyDown={event => {
+                    if (event.nativeEvent.isComposing) return;
+                    if (event.key === 'Escape') event.currentTarget.value = node.name ?? '';
+                    if (event.key === 'Enter' || event.key === 'Escape') event.currentTarget.blur();
+                }}
             />
         </div>
 
@@ -186,11 +187,15 @@ function NodeInspector({
                     key={`${key}:${comp.type}`}
                     component={comp}
                     componentKey={key}
-                    onSave={component => updateNode(n => ({
-                        ...n, components: { ...n.components, [key]: component },
-                    }))}
+                    onSave={component => scene.setComponent({ id, key, component })}
                 />;
 
+                const properties = resolveComponentProperties(registeredComponent, comp.properties);
+                const update = (patch: Record<string, unknown>) => {
+                    const unset = Object.keys(patch).filter(name => patch[name] === undefined);
+                    scene.patchComponent({ id, key, properties: Object.fromEntries(
+                        Object.entries(patch).filter(([, value]) => value !== undefined)), unset });
+                };
                 return (
                     <div key={`${key}:${comp.type}`} style={componentCard.container}>
                         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 7 }}>
@@ -202,39 +207,14 @@ function NodeInspector({
                                 type="button"
                                 style={{ ...base.btn, padding: '2px 4px', minWidth: 20 }}
                                 title="Remove Component"
-                                onClick={() => updateNode(n => {
-                                    const { [key]: _, ...rest } = n.components ?? {};
-                                    return { ...n, components: rest };
-                                })}
+                                onClick={() => scene.setComponent({ id, key, component: null })}
                             >
                                 ✕
                             </button>
                         </div>
-                        {ComponentEditor ? (
-                            <ComponentEditor
-                                node={node}
-								properties={resolveComponentProperties(registeredComponent, comp.properties)}
-                                update={(patch) => updateNode(n => ({
-                                    ...n,
-                                    components: {
-                                        ...n.components,
-                                        [key]: { ...comp, properties: { ...comp.properties, ...patch } }
-                                    }
-                                }))}
-                            />
-                        ) : (
-                            <DefaultComponentEditor
-                                component={registeredComponent}
-                                properties={resolveComponentProperties(registeredComponent, comp.properties)}
-                                update={(patch) => updateNode(n => ({
-                                    ...n,
-                                    components: {
-                                        ...n.components,
-                                        [key]: { ...comp, properties: { ...comp.properties, ...patch } }
-                                    }
-                                }))}
-                            />
-                        )}
+                        {ComponentEditor
+                            ? <ComponentEditor node={node} properties={properties} update={update} />
+                            : <DefaultComponentEditor component={registeredComponent} properties={properties} update={update} />}
                     </div>
                 );
             })}
@@ -242,13 +222,9 @@ function NodeInspector({
 
         <AddComponentPicker
             components={available.map(key => ALL_COMPONENTS[key])}
-            onAdd={component => updateNode(n => ({
-                ...n,
-                components: {
-                    ...n.components,
-                    [getNextComponentKey(n, component.name)]: createComponentData(component.name),
-                },
-            }))}
+            onAdd={component => scene.setComponent({
+                id, key: getNextComponentKey(node, component.name), component: createComponentData(component.name),
+            })}
         />
     </div>
 }

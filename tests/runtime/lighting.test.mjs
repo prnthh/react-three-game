@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { act, createElement as h } from 'react';
 import { createRoot, extend } from '@react-three/fiber';
-import { AmbientLight, AudioContext, Color, DirectionalLight, Group, HemisphereLight, Object3D, PointLight, SpotLight, Texture } from 'three';
+import { AmbientLight, AudioContext, Color, DirectionalLight, Group, HemisphereLight, Object3D, PointLight, SpotLight, Texture, PerspectiveCamera, WebGPUCoordinateSystem } from 'three';
 import { AssetCacheContext, createAssetCache } from '../../src/runtime/assets/assetCache.ts';
 import { PrefabRoot, createPrefabStore } from '../../src/viewer/index.ts';
 
@@ -35,11 +35,12 @@ test('sparse light documents use schema defaults and edits preserve falsy values
     store.getState().scene.traverse(object => { if (object.isLight) lights.set(object.type, object); });
     assert.equal(lights.size, types.length);
     for (const light of lights.values()) {
-        assert.equal(light.intensity, 1);
+        assert.equal(light.intensity, light.isDirectionalLight ? 2.5 : 1);
         assert.ok(light.color.equals(new Color('#ffffff')));
         if (light.shadow) {
-            assert.equal(light.castShadow, false);
-            assert.equal(light.shadow.mapSize.x, 512);
+            assert.equal(light.castShadow, !!light.isDirectionalLight);
+            assert.equal(light.shadow.mapSize.x, light.isDirectionalLight ? 2048 : 512);
+            if (light.isDirectionalLight) assert.equal(light.shadow.shadowNode.cascades, 3);
             assert.equal(light.shadow.camera.near, 0.5);
         }
     }
@@ -78,6 +79,42 @@ test('sparse light documents use schema defaults and edits preserve falsy values
     assert.equal(point.parent.children.find(object => object.isPointLight), point);
 });
 
+test('cascade map sizes and debug ranges follow the active camera without compounding scale', async t => {
+    const { CascadedDirectionalLight, ShadowCascadeDebugContext } = await import('../../src/viewer/index.ts');
+    const canvas = { width: 100, height: 100, style: {}, addEventListener() {}, removeEventListener() {} };
+    const root = createRoot(canvas);
+    const camera = new PerspectiveCamera(65, 1, .05, 2000);
+    camera.coordinateSystem = WebGPUCoordinateSystem;
+    await root.configure({ camera, gl: { domElement: canvas, render() {}, setSize() {}, setPixelRatio() {} },
+        size: { width: 100, height: 100, top: 0, left: 0 }, frameloop: 'never' });
+    t.after(async () => { await act(async () => root.unmount()); });
+    let store, ranges;
+    const ref = { current: null };
+    const onChange = value => { ranges = value; };
+    const show = enabled => act(async () => {
+        store = root.render(h(ShadowCascadeDebugContext.Provider, { value: { enabled, onChange } },
+            h(CascadedDirectionalLight, { ref })));
+    });
+    await show(true);
+    const shadow = ref.current.shadow;
+    const csm = shadow.shadowNode;
+    // Simulate the initialization normally performed by WebGPU's shader builder.
+    csm._init({ camera, renderer: { coordinateSystem: WebGPUCoordinateSystem } });
+    await act(async () => store.getState().advance(0, false));
+    assert.deepEqual(ranges.map(r => r.size), [2048, 1024, 512]);
+    assert.deepEqual(ranges.map(r => +r.distance.toFixed(1)), [6.3, 14, 36]);
+    assert.equal(csm.ends.value.z, 36);
+    camera.far = 20;
+    camera.updateProjectionMatrix();
+    await act(async () => store.getState().advance(1, false));
+    assert.equal(ranges.at(-1).distance, 20);
+    assert.deepEqual(csm.lights.map(l => l.shadow.mapSize.x), [2048, 1024, 512]);
+    await show(false);
+    await act(async () => store.getState().advance(2, false));
+    assert.equal(ref.current.shadow.shadowNode, csm);
+    assert.deepEqual(csm.ends.value.toArray(), [0, 0, 0, 0]);
+});
+
 test('editor helper updates follow selection and release their frame subscriptions in Play', async t => {
     const { NodeSelectionContext } = await import('../../src/runtime/scene/SceneContext.tsx');
     extend(await import('three'));
@@ -88,7 +125,7 @@ test('editor helper updates follow selection and release their frame subscriptio
         size: { width: 100, height: 100, top: 0, left: 0 }, frameloop: 'never' });
     t.after(async () => { await act(async () => root.unmount()); });
     const document = createPrefabStore({ root: { id: 'root', children: ['SpotLight', 'PointLight', 'DirectionalLight', 'Camera'].map(type => ({
-        id: type, components: { source: { type, properties: { castShadow: true } } },
+        id: type, components: { source: { type, properties: { castShadow: true, ...(type === 'DirectionalLight' && { shadowCascades: 1 }) } } },
     })) } });
     const selection = id => ({ subscribe: () => () => {}, isSelected: nodeId => nodeId === id });
     let store;
@@ -110,4 +147,17 @@ test('editor helper updates follow selection and release their frame subscriptio
     await show(false, 'Camera');
     assert.deepEqual(helpers(), []);
     assert.equal(subscribers(), idle);
+});
+
+test('directional shadow presets share sparse defaults and respect individual overrides', async () => {
+    const { default: light } = await import('../../src/runtime/components/DirectionalLightComponent.tsx');
+    const { shadowPresets } = await import('../../src/runtime/lighting/CascadedDirectionalLight.tsx');
+    const { resolveComponentProperties } = await import('../../src/core/ComponentRegistry.ts');
+    for (const [shadowQuality, preset] of Object.entries(shadowPresets)) {
+        const values = resolveComponentProperties(light, { shadowQuality });
+        for (const [key, value] of Object.entries(preset)) assert.equal(values[key], value);
+    }
+    const values = resolveComponentProperties(light, { shadowQuality: 'low', shadowDistance: 42 });
+    assert.equal(values.shadowMapSize, 1024);
+    assert.equal(values.shadowDistance, 42);
 });

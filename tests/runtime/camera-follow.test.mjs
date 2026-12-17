@@ -28,9 +28,10 @@ import { resolveComponentProperties } from '../../src/core/ComponentRegistry.ts'
 import DirectionalLightEditor from '../../src/editor/components/DirectionalLightComponent.editor.tsx';
 
 test('follow options appear only when Follow camera is enabled', () => {
-    const render = followCamera => renderToStaticMarkup(h(DirectionalLightEditor, {
-        node: { id: 'sun' }, properties: resolveComponentProperties(DirectionalLightComponent, { followCamera }), update() {},
+    const render = (followCamera, shadowCascades = 1) => renderToStaticMarkup(h(DirectionalLightEditor, {
+        node: { id: 'sun' }, properties: resolveComponentProperties(DirectionalLightComponent, { followCamera, shadowCascades }), update() {},
     }));
+    assert.ok(!render(true, 3).includes('Follow camera'));
     assert.ok(!render(false).includes('Step size (X/Z)'));
     assert.ok(render(true).includes('Step size (X/Z)'));
     assert.ok(render(true).includes('Update interval (s)'));
@@ -51,7 +52,7 @@ test('directional light follow preserves height and direction and resets when di
         transform: { type: 'Transform', properties: { position: [4, 7, 9], rotation: [0.2, 0.5, 0], scale: [2, 2, 2] } },
     }, children: [{ id: 'sun', components: {
         transform: { type: 'Transform', properties: { position: [-25, 60, -40] } },
-        light: { type: 'DirectionalLight', properties: { followCamera: true, followCameraStep: 8,
+        light: { type: 'DirectionalLight', properties: { shadowCascades: 1, followCamera: true, followCameraStep: 8,
             followCameraInterval: 0.25, targetOffset: [25, -67.5, 40], shadowAutoUpdate: false } },
     } }] } });
     let store;

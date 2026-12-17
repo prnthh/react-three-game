@@ -13,6 +13,12 @@ Start with [PrefabEditor](../README.md#edit-the-same-scene). Import the followin
 
 Register the [component definition](COMPONENTS.md) in both the game and the editor. Keep inspector imports in the editor entry point. Use `onSaveScene` for host persistence.
 
-## Browser scene tools
+## Browser scene API
 
-The editor exposes `window.scene` by default. Use one agent-enabled editor per window. Set `agentTools={false}` to disable the bridge. For a custom client, see [createSceneTools](../src/editor/agent/sceneTools.ts) and the [demo chat integration](app/components/agent/README.md).
+The hierarchy, inspector, and viewport use the [JavaScript scene API](public/editor-scene-for-agents.md). In the browser console, start with `window.scene.info()` and `window.scene.help()`.
+
+In an editor extension, read `const { scene } = useEditorRef()` under `PrefabEditorProvider`. A forwarded editor ref exposes the same object at `ref.current.scene`. Use `scene.create({ parentId, node })`, `scene.patchComponent({ id, key, properties })`, or `scene.batch({ expectedRevision, commands })` for authored edits. The ref's `getObject(id)` remains available for live previews.
+
+When updating an extension, replace direct calls such as `editor.update(...)` and `editor.add(...)` with scene methods. For file operations, use `scene.open({ prefab })` for a fresh document or `scene.replaceAll({ prefab })` for an undoable change.
+
+Only one editor per window can expose `window.scene`. Set `agentTools={false}` on additional editors to disable their window binding. Their UI and React refs continue to work.

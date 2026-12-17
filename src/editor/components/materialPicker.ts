@@ -1,6 +1,7 @@
 import { getMaterialDefinition, compactPrefabMaterial, type PrefabNodeRecord } from '../../core/prefab.js';
-import type { PrefabDocumentApi } from '../../core/prefabDocumentApi.js';
-import type { PrefabMaterial } from '../../core/types.js';
+import type { SceneAgent } from '../agent/sceneAgent.js';
+import type { SceneCommand } from '../../core/sceneCommands.js';
+import { findComponentEntry, type PrefabMaterial } from '../../core/types.js';
 
 interface SceneMaterialEntry {
     /** Picker identity; unnamed entries become persistent named definitions when shared. */
@@ -42,14 +43,19 @@ export function collectSceneMaterials(nodes: Record<string, PrefabNodeRecord>): 
     return entries;
 }
 
-/** Give an inline material a persisted reference ID without copying its settings to consumers. */
-export function ensureMaterialReference(document: Pick<PrefabDocumentApi, 'get' | 'update'>, nodeId: string, componentKey: string): string {
-    const component = document.get(nodeId)?.components?.[componentKey];
-    if (component?.type !== 'Material') throw new Error('The source material no longer exists.');
-    if (component.properties.name) return component.properties.name;
-    const id = crypto.randomUUID();
-    document.update(nodeId, node => ({ ...node, components: { ...node.components,
-        [componentKey]: { ...component, properties: { ...component.properties, materialType: component.properties.materialType ?? 'standard', name: id } },
-    } }));
-    return id;
+/** Promote an inline definition and assign its reference in one undo step. */
+export function shareMaterial(scene: SceneAgent, sourceId: string, key: string, targetId: string) {
+    const { revision, nodes: [source, target] } = scene.getMany({ ids: [sourceId, targetId] });
+    const component = source.components?.[key];
+    const destination = findComponentEntry(target, 'Material');
+    if (component?.type !== 'Material' || !destination) throw new Error('The material no longer exists.');
+    const name = component.properties.name || crypto.randomUUID();
+    const commands: SceneCommand[] = [];
+    if (!component.properties.name) commands.push({
+        op: 'patchComponent', id: sourceId, key,
+        properties: { name, materialType: component.properties.materialType ?? 'standard' },
+    });
+    commands.push({ op: 'component', id: targetId, key: destination[0], component: { type: 'Material', properties: { name } } });
+    scene.batch({ expectedRevision: revision, commands });
+    return name;
 }

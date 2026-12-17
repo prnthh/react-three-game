@@ -53,12 +53,12 @@ function SkinnedMeshEditor({ node, properties, update }: ComponentEditorProps<Sk
         if (!bone) return;
         const id = crypto.randomUUID();
         const equipmentId = crypto.randomUUID();
-        editor.add({ id, name: `${bone} attachment`, components: {
+        editor.scene.create({ parentId: node.id, node: { id, name: `${bone} attachment`, components: {
             attachment: { type: 'BoneAttachment', properties: { targetId: node.id, bone } },
         }, children: [{ id: equipmentId, name: 'Equipment', components: {
             transform: { type: 'Transform', properties: {} },
             model: { type: 'Model', properties: { filename: '' } },
-        } }] }, node.id);
+        } }] } });
         editor.scene.select({ id: equipmentId });
     };
     return <FieldGroup>

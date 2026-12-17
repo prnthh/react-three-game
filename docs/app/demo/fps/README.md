@@ -57,7 +57,7 @@ Recordings and killcams use the authority frame sink. Playback reads those frame
 
 Pockit characters come from the existing local Pockit projects, corresponding to <https://pockit.world/milady>:
 
-- `pockit-remilio.glb`: `pockit.world/public/remilio/remilio.glb`; Remilio Maker rig with embedded idle, walk and run clips.
+- `pockit-remilio.glb`: `pockit.world/public/remilio/remilio.glb`; Remilio Maker rig with embedded idle, walk and run clips. The workshop uses `walkLeft` and `walkRight` embedded from `Left Strafe Walk.fbx` and `Right Strafe Walk.fbx` in `pockit.world/public/remilio/animation/`. The `jump` clip uses frames 23–39 of `Jump.fbx` at 30 fps, with upward hip travel capped at standing height. Box3D drives the jump arc and animation timing.
 - `pockit-milady.glb`: `pockit.world/public/models/human/pockit/milady.glb`; includes the blink clip only. Idle, walk and run clips are retargeted from the Remilio rig.
 - `relay-carbine.glb`: original decorative game model created with Blender MCP. Editable source is `docs/public/models/fps/relay-carbine.blend`.
 - `relay-grenade.glb`: original Blender-authored grenade, shared by held and thrown views. Editable source is `docs/public/models/fps/relay-grenade.blend`.

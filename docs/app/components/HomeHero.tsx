@@ -12,7 +12,7 @@ export default function HomeHero({ children }: { children: ReactNode }) {
     const graph = open ?? debug;
     const perf = useDemoPerf(graph);
 
-    return <main className="relative isolate flex h-screen w-full flex-col items-center justify-center px-4 text-zinc-900">
+    return <main className="relative z-10 flex h-screen w-full flex-col items-center justify-center px-4 text-zinc-900">
         <div className="absolute right-3 top-3 z-50 flex items-start gap-2 sm:right-5 sm:top-5">
             <button type="button" className="metal-button px-3" aria-controls="home-panels" aria-pressed={!panels}
                 onClick={() => setPanels(!panels)}>{panels ? 'Hide UI' : 'Show UI'}</button>

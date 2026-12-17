@@ -62,7 +62,7 @@ function Features2() {
         </li>
         <li className="flex items-start gap-2">
           <span className="text-emerald-700">▸</span>
-          <span>Visual editor and agent command API</span>
+          <span>Visual editor and JavaScript scene API</span>
         </li>
       </ul>
     </div>

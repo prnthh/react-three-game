@@ -5,7 +5,7 @@ import { registerComponent, type Prefab } from 'react-three-game/viewer';
 import { Box3DRuntime } from '../components/box3d/Box3DRuntime';
 import { Box3DTerrainRuntime, Box3DTerrainComponent } from '../components/box3d/Box3DTerrainComponent';
 import { PlayerStatus, PlayerStatusContext } from '../components/PlayerStatus';
-import { CharacterControllerComponent } from '../components/CharacterControllerComponent';
+import { CharacterControllerComponent } from '../controller-workshop/components/CharacterControllerComponent';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { TerrainProfile } from './components/TerrainProfile';
 import terrainConfig from './terrain-config.json';

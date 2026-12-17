@@ -29,7 +29,8 @@ export interface SceneAgentHost {
     getBounds?(id: string): { min: number[]; max: number[]; size: number[]; center: number[] } | null;
     setMode?(mode: 'edit' | 'play'): void | Promise<void>;
     resetScene?(): void | Promise<void>;
-    setSelection?(id: string | null): void;
+    openPrefab?(prefab: Prefab): void;
+    setSelection?(id: string | null, additive?: boolean): void;
     getView?(): SceneView;
     setView?(view: SceneView): void;
     mode(): string;
@@ -379,6 +380,17 @@ export function createSceneAgent(store: PrefabStoreApi, getHost: () => SceneAgen
         remove(input: SceneAgentCommandInput<'remove'>) { return applyOne('remove', input); },
         replace(input: SceneAgentCommandInput<'replaceNode'>) { return applyOne('replaceNode', input); },
         replaceAll(input: SceneAgentCommandInput<'replace'>) { return applyOne('replace', input); },
+        open(input: { prefab: Prefab; expectedRevision?: string }) {
+            options(input, ['prefab', 'expectedRevision']); requireEdit();
+            if (input.expectedRevision !== undefined) checkRevision(input.expectedRevision);
+            const open = getHost().openPrefab;
+            if (!open) throw new Error('Opening a document is not configured.');
+            // File opens preserve unregistered components for the JSON inspector.
+            options(input.prefab, ['id', 'name', 'root']);
+            if (typeof input.prefab.root?.id !== 'string' || !input.prefab.root.id) throw new Error('A prefab root ID is required.');
+            open(structuredClone(input.prefab));
+            return scene.info();
+        },
         async load(input: { url: string; expectedRevision?: string }, execution: { signal?: AbortSignal } = {}) {
             options(input, ['url', 'expectedRevision']); requireEdit();
             if (typeof input.url !== 'string' || !input.url.trim()) throw new Error('Provide a nonempty scene URL.');
@@ -401,7 +413,36 @@ export function createSceneAgent(store: PrefabStoreApi, getHost: () => SceneAgen
         transform(input: SceneAgentCommandInput<'transform'>) { return applyOne('transform', input); },
         setComponent(input: SceneAgentCommandInput<'component'>) { return applyOne('component', input); },
         patchComponent(input: SceneAgentCommandInput<'patchComponent'>) { return applyOne('patchComponent', input); },
-        duplicate(input: SceneAgentCommandInput<'duplicate'>) { return applyOne('duplicate', input); },
+        duplicate(input: SceneAgentCommandInput<'duplicate'> | { id: string; expectedRevision?: string }) {
+            options(input, ['id', 'newId', 'parentId', 'expectedRevision']);
+            if ('newId' in input) return applyOne('duplicate', input);
+            if ('parentId' in input) throw new Error('Provide newId when specifying a destination.');
+            requireEdit();
+            const { state } = input.expectedRevision === undefined ? snapshot() : checkRevision(input.expectedRevision);
+            lookup(state, input.id);
+            if (input.id === state.rootId) throw new Error('Cannot duplicate the scene root without a destination.');
+            const host = getHost();
+            host.beforeCommit();
+            let copyId: string | null = null;
+            host.transaction(() => { copyId = store.getState().duplicateNode(input.id); });
+            if (!copyId) throw new Error('Could not duplicate the selected subtree.');
+            const { state: next, revision } = snapshot();
+            const createdIds = collectSubtreeIds(copyId, next.childIdsById);
+            return { revision, changed: true, createdIds, changedIds: [copyId], removedIds: [], commandCount: 1,
+                advisories: analyzeSceneAuthoring(next).advisories };
+        },
+        reorder(input: { ids: readonly string[]; targetId: string; position: 'before' | 'inside'; expectedRevision?: string }) {
+            options(input, ['ids', 'targetId', 'position', 'expectedRevision']); requireEdit();
+            const { state } = input.expectedRevision === undefined ? snapshot() : checkRevision(input.expectedRevision);
+            if (input.position !== 'before' && input.position !== 'inside') throw new Error('Expected before or inside.');
+            if (!Array.isArray(input.ids) || !input.ids.length) throw new Error('Specify nodes to move.');
+            lookup(state, input.targetId);
+            input.ids.forEach(id => lookup(state, id));
+            const host = getHost();
+            host.beforeCommit();
+            host.transaction(() => store.getState().moveNode(input.ids, input.targetId, input.position));
+            return { revision: snapshot().revision, changed: documentChanged(state, store.getState()) };
+        },
         async setMode(input: { mode: 'edit' | 'play' }) {
             options(input, ['mode']); snapshot();
             if (input.mode !== 'edit' && input.mode !== 'play') throw new Error('mode must be edit or play.');
@@ -417,15 +458,16 @@ export function createSceneAgent(store: PrefabStoreApi, getHost: () => SceneAgen
             await host.resetScene();
             return { resetRequested: true, revision: snapshot().revision };
         },
-        select(input: { id: string | null }) {
-            options(input, ['id']); requireEdit();
+        select(input: { id: string | null; additive?: boolean }) {
+            options(input, ['id', 'additive']); requireEdit();
+            if (input.additive !== undefined && typeof input.additive !== 'boolean') throw new Error('additive must be boolean.');
             if (input.id !== null) {
                 const node = lookup(snapshot().state, input.id);
                 if (node.locked) throw new Error('Cannot select a locked node.');
             }
             const host = getHost();
             if (!host.setSelection) throw new Error('Selection control is not configured.');
-            host.setSelection(input.id);
+            host.setSelection(input.id, input.additive);
             return { selectedId: input.id };
         },
         getCamera() {
@@ -497,3 +539,6 @@ export function createSceneAgent(store: PrefabStoreApi, getHost: () => SceneAgen
         dispose() { active = false; lifetime.abort(); } };
 }
 export type SceneAgent = ReturnType<typeof createSceneAgent>['scene'];
+
+/** The editor exposes its scene object unless the host disables the window binding. */
+declare global { interface Window { scene?: SceneAgent } }

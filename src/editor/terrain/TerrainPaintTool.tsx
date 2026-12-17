@@ -6,8 +6,8 @@ import { useEditorToolSession, type EditorToolDefinition, type EditorToolViewpor
 import { useSceneComponents } from '../../runtime/scene/SceneContext.js';
 import { findTerrainSurface, getTerrainFailure, TERRAIN_SURFACE_COMPONENT, type TerrainSurface } from '../../runtime/terrain/terrainSurface.js';
 import { paintWeights, terrainLayers, type TerrainProperties } from '../../runtime/terrain/terrainData.js';
-import { useEditorContext, useEditorRef } from '../EditorContext.js';
-import { usePrefabStore } from '../../runtime/prefabs/PrefabStoreContext.js';
+import { useEditorRef } from '../EditorContext.js';
+import { usePrefabStore, usePrefabStoreApi } from '../../runtime/prefabs/PrefabStoreContext.js';
 import { base, colors } from '../ui/styles.js';
 
 export const TERRAIN_PAINT_TOOL = 'terrain.paint-materials';
@@ -20,6 +20,7 @@ type Painted = Target & { before: ImageData; image: ImageData; changed: boolean 
 export function TerrainPaintTool({ camera, controlsRef }: EditorToolViewportProps) {
     const edit = useEditorToolSession<TerrainBrushSettings>(TERRAIN_PAINT_TOOL);
     const editor = useEditorRef();
+    const store = usePrefabStoreApi();
     const surfaces = useSceneComponents(TERRAIN_SURFACE_COMPONENT);
     const gl = useThree(state => state.gl), invalidate = useThree(state => state.invalidate);
     const latest = useRef({ edit, editor, surfaces });
@@ -33,10 +34,10 @@ export function TerrainPaintTool({ camera, controlsRef }: EditorToolViewportProp
         let stroke: { tiles: Map<string, Painted>; previous: Vector3 | null; remaining: number } | null = null;
         function targets(): Target[] {
             const api = latest.current.editor;
-            const source = Object.values(api.get(edit.nodeId)?.components ?? {}).find(c => c?.type === 'Terrain');
+            const source = Object.values(store.getState().nodesById[edit.nodeId]?.components ?? {}).find(c => c?.type === 'Terrain');
             const signature = JSON.stringify(terrainLayers((source?.properties as TerrainProperties)?.layers));
             return latest.current.surfaces.flatMap(({ key: id, value: surface }) => {
-                const node = api.get(id);
+                const node = store.getState().nodesById[id];
                 if (!node || node.locked || surface.ready === false || !surface.mesh || findTerrainSurface(api.getObject(id)) !== surface) return [];
                 for (let object = surface.mesh; object; object = object.parent as typeof object) if (!object.visible) return [];
                 const entry = Object.entries(node.components ?? {}).find(([, c]) => c?.type === 'Terrain');
@@ -76,7 +77,7 @@ export function TerrainPaintTool({ camera, controlsRef }: EditorToolViewportProp
             invalidate();
         }
         function valid(tile: Painted) {
-            const node = latest.current.editor.get(tile.id);
+            const node = store.getState().nodesById[tile.id];
             return node && !node.locked && node.components?.[tile.componentKey]?.type === 'Terrain'
                 && findTerrainSurface(latest.current.editor.getObject(tile.id)) === tile.surface;
         }
@@ -93,13 +94,12 @@ export function TerrainPaintTool({ camera, controlsRef }: EditorToolViewportProp
                 // Encode everything before changing the document. Batch rolls back on failure
                 // and publishes once, so all affected tiles share a single undo entry.
                 const updates = tiles.filter(tile => tile.changed).map(tile => ({ tile, weightMap: tile.surface.canvas.toDataURL('image/png') }));
-                if (updates.length) latest.current.editor.batch(() => {
-                    for (const { tile, weightMap } of updates) latest.current.editor.update(tile.id, node => {
-                        const component = node.components?.[tile.componentKey];
-                        if (!component || component.type !== 'Terrain') throw new Error('Terrain changed during painting');
-                        return { ...node, components: { ...node.components,
-                            [tile.componentKey]: { ...component, properties: { ...component.properties, weightMap } } } };
-                    });
+                const { scene } = latest.current.editor;
+                if (updates.length) scene.batch({
+                    expectedRevision: scene.info().revision,
+                    commands: updates.map(({ tile, weightMap }) => ({
+                        op: 'patchComponent', id: tile.id, key: tile.componentKey, properties: { weightMap },
+                    })),
                 });
             } catch (error) {
                 restore();
@@ -169,14 +169,13 @@ export function TerrainPaintTool({ camera, controlsRef }: EditorToolViewportProp
         validateRef.current = () => { if (stroke && [...stroke.tiles.values()].some(tile => !valid(tile))) interaction.cancel(); };
         const unregister = latest.current.edit.registerCancellation(interaction.cancel);
         return () => { unregister(); interaction.dispose(); hide(); validateRef.current = null; };
-    }, [edit.nodeId, camera, controlsRef, gl, invalidate]);
+    }, [store, edit.nodeId, camera, controlsRef, gl, invalidate]);
     return null;
 }
 
 export function TerrainPaintPanel({ canUndo, canRedo }: EditorToolPanelProps) {
     const edit = useEditorToolSession<TerrainBrushSettings>(TERRAIN_PAINT_TOOL);
     const editor = useEditorRef();
-    const { onFocusNode } = useEditorContext();
     const node = usePrefabStore(state => edit.nodeId ? state.nodesById[edit.nodeId] : null);
     const component = Object.values(node?.components ?? {}).find(component => component?.type === 'Terrain');
     const layers = terrainLayers((component?.properties as TerrainProperties)?.layers);
@@ -203,7 +202,7 @@ export function TerrainPaintPanel({ canUndo, canRedo }: EditorToolPanelProps) {
         <div style={{ display: 'flex', gap: 8 }}>
             <button type="button" style={{ ...base.btn, minHeight: 44 }} disabled={!canUndo} onClick={() => editor.scene.undo()}>Undo</button>
             <button type="button" style={{ ...base.btn, minHeight: 44 }} disabled={!canRedo} onClick={() => editor.scene.redo()}>Redo</button>
-            <button type="button" style={{ ...base.btn, minHeight: 44 }} onClick={() => edit.nodeId && onFocusNode?.(edit.nodeId)}>Focus</button>
+            <button type="button" style={{ ...base.btn, minHeight: 44 }} onClick={() => editor.scene.look({ id: edit.nodeId })}>Focus</button>
         </div>
         <p style={{ color: colors.textMuted }}>One stroke updates every touched tile as one undo step. Escape cancels an active stroke. Save the scene to keep your work.</p>
         {edit.error && <p role="alert" style={{ color: colors.danger }}>{edit.error}</p>}

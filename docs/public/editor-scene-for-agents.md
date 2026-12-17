@@ -1,6 +1,8 @@
 # Scene API
 
-Run JavaScript in the frame containing the mounted React Three Game editor. The inspector and API share a document and undo history.
+Run JavaScript in the frame containing the mounted React Three Game editor. The hierarchy, inspector, and viewport commit edits through the same scene object. Inside an editor extension, `useEditorRef().scene` gives you that object even when the host disables the window binding.
+
+Call `scene.help()` for methods and `scene.commands()` for batch operations. Use `scene.open({ prefab })` only to start a fresh document and clear undo history. For undoable replacements, use `scene.replaceAll({ prefab })` or `await scene.load({ url })`.
 
 ## Inspect
 
@@ -46,16 +48,6 @@ Validation throws on invalid input. On a revision conflict, inspect the new stat
 - `scene.pack({ id })` makes an assembly reusable. Duplicate the packed owner to place a reference. `await scene.unpack({ id })` makes a reference independent.
 - To change a shared material, patch its first named declaration. Use `scene.materials()` to find names.
 - When asked to save, check `scene.info().saveMethod`. For `save`, call `await scene.save({ expectedRevision: scene.info().revision })`. For `exportJSON`, write the string from `scene.exportJSON()` to the intended file. Export alone leaves the file unchanged.
-
-## WebMCP equivalents
-
-| Task | Tool |
-| --- | --- |
-| Discover commands and inspect nodes | `scene_info` with `includeGuide: true`, `scene_search`, `scene_get` with `ids` |
-| Find fields and resources | `scene_components`, `scene_materials`, `scene_assets` |
-| Validate and apply | Call `scene_batch` with `expectedRevision`, `commands`, and `validateOnly: true`. Repeat with `validateOnly: false` to commit. |
-| Verify placement | `scene_view` with `action: "focus"` and `id`, then `scene_capture` with `helpers: false` |
-| Persist or export | `scene_save` with `action: "save"` or `"export"` |
 
 ## Edit a file
 

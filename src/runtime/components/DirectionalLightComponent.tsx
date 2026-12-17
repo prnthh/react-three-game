@@ -1,6 +1,6 @@
 import { Group, Vector3 } from 'three';
 import { useStore } from '@react-three/fiber';
-import { CascadedDirectionalLight } from '../lighting/CascadedDirectionalLight.js';
+import { CascadedDirectionalLight, shadowPresets } from '../lighting/CascadedDirectionalLight.js';
 import type { Component, ComponentViewProps } from "../../core/ComponentRegistry.js";
 
 import { subscribeFrame } from '../scene/frame.js';
@@ -11,21 +11,26 @@ import { Object3D } from "three";
 
 import type { DirectionalLight } from "three";
 
-import { createNodeComponentType, useNode, useRegisterNodeComponent } from "../scene/SceneContext.js";
+import { createNodeComponentType, useNode, useRegisterNodeComponent, useSceneComponents } from "../scene/SceneContext.js";
 
 import { createFollowState, stepCameraFollow, EditorLightGizmo, ShadowCameraHelper, shadowDefaults, shadowProps, useShadowMapResolution } from "./lightUtils.js";
 
 export const DIRECTIONAL_LIGHT_COMPONENT = createNodeComponentType<RefObject<DirectionalLight | null>>('DirectionalLight');
 
+export const SHADOW_ONLY_LAYER = createNodeComponentType<number>('ShadowOnlyLayer');
+
+type Quality = keyof typeof shadowPresets | 'custom';
+
 export const directionalLightDefaults = {
+    shadowQuality: 'balanced' as Quality,
     color: '#ffffff',
-    intensity: 1,
+    intensity: 2.5,
     ...shadowDefaults,
     followCamera: false,
     followCameraStep: 8,
     followCameraInterval: 0.25,
-    shadowCascades: 1,
-    shadowDistance: 100,
+    castShadow: true,
+    ...shadowPresets.balanced,
     shadowCameraLayers: 1,
     shadowCameraTop: 5,
     shadowCameraBottom: -5,
@@ -41,11 +46,13 @@ export type DirectionalLightProperties = Partial<DirectionalLightValues>;
 function DirectionalLightView({ properties, children }: ComponentViewProps<DirectionalLightProperties>) {
     const editMode = useNode(node => node.editMode);
     const isSelected = useNode(node => node.isSelected);
+    const extraLayers = useSceneComponents(SHADOW_ONLY_LAYER);
+    const cascaded = properties.castShadow && properties.shadowCascades > 1;
     const lightProps = {
         color: properties.color,
         intensity: properties.intensity,
         ...shadowProps(properties),
-        "shadow-camera-layers-mask": properties.shadowCameraLayers,
+        "shadow-camera-layers-mask": extraLayers.reduce((mask, entry) => mask | (1 << entry.value), properties.shadowCameraLayers),
         "shadow-camera-top": properties.shadowCameraTop,
         "shadow-camera-bottom": properties.shadowCameraBottom,
         "shadow-camera-left": properties.shadowCameraLeft,
@@ -57,7 +64,8 @@ function DirectionalLightView({ properties, children }: ComponentViewProps<Direc
     useShadowMapResolution(directionalLightRef, properties.shadowMapSize);
     const rig = useRef<Group>(null);
     const store = useStore();
-    const { followCamera, followCameraInterval, followCameraStep } = properties;
+    const { followCameraInterval, followCameraStep } = properties;
+    const followCamera = !cascaded && properties.followCamera;
     useLayoutEffect(() => {
         rig.current?.position.set(0, 0, 0);
         if (directionalLightRef.current) directionalLightRef.current.shadow.needsUpdate = true;
@@ -80,12 +88,17 @@ function DirectionalLightView({ properties, children }: ComponentViewProps<Direc
         });
     }, [store, followCamera, followCameraInterval, followCameraStep]);
 
-    const Light = properties.castShadow && properties.shadowCascades > 1 ? CascadedDirectionalLight : 'directionalLight';
-    const cascadeProps = Light === CascadedDirectionalLight
-        ? { cascades: properties.shadowCascades, maxFar: properties.shadowDistance } : {};
+    const Light = cascaded ? CascadedDirectionalLight : 'directionalLight';
+    const cascadeProps = cascaded
+        ? {
+            cascades: properties.shadowCascades,
+            maxFar: properties.shadowDistance,
+            cascadeResolutionScale: properties.shadowCascadeResolutionScale,
+        } : {};
     return (
         <group ref={rig}>
             <Light
+                key={cascaded ? properties.shadowMapSize : undefined}
                 {...cascadeProps}
                 ref={directionalLightRef}
                 {...lightProps}
@@ -120,36 +133,51 @@ function DirectionalLightView({ properties, children }: ComponentViewProps<Direc
                 )}
             </Light>
 
-            {editMode && isSelected && properties.castShadow && <ShadowCameraHelper
-                key={`${properties.shadowCascades}/${properties.shadowDistance}`} light={directionalLightRef} />}
+            {editMode && isSelected && properties.castShadow && !cascaded && <ShadowCameraHelper light={directionalLightRef} />}
             <primitive object={target} position={properties.targetOffset} />
 
         </group>
     );
 }
 
+export const qualityOptions = [
+    { value: 'low', label: 'Low' }, { value: 'balanced', label: 'Balanced' },
+    { value: 'high', label: 'High' }, { value: 'custom', label: 'Custom' },
+] as const;
+
+function presetDefault(field: keyof typeof shadowPresets.balanced) {
+    return ({ shadowQuality = 'balanced' }: { shadowQuality?: Quality }) =>
+        shadowPresets[shadowQuality === 'custom' ? 'balanced' : shadowQuality][field];
+}
+
 const DirectionalLightComponent: Component<DirectionalLightProperties> = {
     name: 'DirectionalLight',
     renderWhenDisabled: true,
-    description: "Add sunlight-like parallel rays aimed from this node toward targetOffset. Use castShadow and shadow camera bounds to cover the objects that need shadows.",
+    description: "Add sunlight-like parallel rays aimed from this node toward targetOffset. Shadows follow the camera by default. Choose a quality preset and set shadowDistance in meters.",
     category: 'lighting',
     View: DirectionalLightView,
     properties: {
         color: { type: 'color', default: directionalLightDefaults.color },
         intensity: { default: directionalLightDefaults.intensity },
-        followCamera: { type: 'boolean', default: false, label: 'Follow camera', description: 'Translate the light and target with camera X/Z in timed grid steps; preserve authored height and direction.' },
+        followCamera: { type: 'boolean', default: false, label: 'Follow camera', description: 'For single-map shadows, move the light and target with the camera in grid steps.' },
         followCameraStep: { default: directionalLightDefaults.followCameraStep, min: 0.01, step: 1, description: 'Shared X/Z step size in world units when Follow camera is enabled.' },
         followCameraInterval: { default: directionalLightDefaults.followCameraInterval, min: 0.01, step: 0.05, description: 'Seconds between camera position samples when Follow camera is enabled.' },
         castShadow: { type: 'boolean', default: directionalLightDefaults.castShadow },
-        shadowMapSize: { default: directionalLightDefaults.shadowMapSize },
+        shadowQuality: {
+            type: 'select', default: directionalLightDefaults.shadowQuality,
+            description: 'Sets cascade defaults. Explicit map size, count, distance and scale override the preset.',
+            options: [...qualityOptions],
+        },
+        shadowMapSize: { default: presetDefault('shadowMapSize') },
         shadowBias: { default: directionalLightDefaults.shadowBias },
         shadowNormalBias: { default: directionalLightDefaults.shadowNormalBias },
         shadowIntensity: { default: directionalLightDefaults.shadowIntensity, min: 0, max: 1, step: 0.05 },
         shadowRadius: { default: directionalLightDefaults.shadowRadius, min: 0, step: 0.25 },
-        shadowCascades: { default: 1, min: 1, max: 4, step: 1 },
-        shadowDistance: { default: 100, min: 1 },
+        shadowCascades: { default: presetDefault('shadowCascades'), min: 1, max: 4, step: 1 },
+        shadowCascadeResolutionScale: { default: presetDefault('shadowCascadeResolutionScale'), min: 0.5, max: 1, step: 0.05 },
+        shadowDistance: { default: presetDefault('shadowDistance'), min: 1 },
         shadowAutoUpdate: { type: 'boolean', default: directionalLightDefaults.shadowAutoUpdate },
-        shadowCameraLayers: { default: 1, min: 0, step: 1, description: "Layer bitmask rendered into the shadow map." },
+        shadowCameraLayers: { default: directionalLightDefaults.shadowCameraLayers, min: 0, step: 1, description: "Layer bitmask rendered into the shadow map." },
         shadowCameraNear: { default: directionalLightDefaults.shadowCameraNear },
         shadowCameraFar: { default: directionalLightDefaults.shadowCameraFar },
         shadowCameraTop: { default: directionalLightDefaults.shadowCameraTop },

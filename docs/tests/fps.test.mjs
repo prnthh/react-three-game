@@ -171,6 +171,57 @@ async function loadRig(name) {
   );
 }
 
+test("workshop uses dedicated Remilio strafes and reverses playback for backward movement", async () => {
+  const { playLocomotion } = await import("../app/demo/controller-workshop/components/locomotion.ts");
+  const { AnimationMixer } = await import("three");
+  const rig = await loadRig("pockit-remilio");
+  const mixer = new AnimationMixer(rig.scene);
+  const actions = new Map(rig.animations.map(clip => [clip.name, mixer.clipAction(clip)]));
+  let current;
+  const model = {
+    get animationState() { return current?.getClip().name; },
+    getAction: name => actions.get(name),
+    setAnimationState(name) {
+      const next = actions.get(name);
+      if (next !== current) {
+        current?.stop();
+        current = next.reset().play();
+      }
+    },
+  };
+  for (const [forward, right, run, clip, rate] of [
+    [0, 1, false, "walkRight", 1],
+    [0, -1, false, "walkLeft", 1],
+    [-1, 0, false, "walk", -1],
+    [1, 0, false, "walk", 1],
+    [1, 0, true, "run", 1],
+    [0, 0, true, "idle", 1],
+  ]) {
+    playLocomotion(model, forward || right ? 2 : 0, forward, right, run, true);
+    assert.equal(current.getClip().name, clip);
+    const start = current.time;
+    mixer.update(.1);
+    const duration = current.getClip().duration;
+    const expected = (start + rate * .1 + duration) % duration;
+    assert.ok(Math.abs(current.time - expected) < 1e-6);
+  }
+
+  const jump = actions.get("jump");
+  const clip = jump.getClip();
+  assert.ok(Math.abs(clip.duration - 16 / 30) < 1e-6);
+  const hips = clip.tracks.find(track => track.name.endsWith("Hips.position"));
+  const heights = hips.values.filter((_, index) => index % 3 === 1);
+  assert.ok(Math.max(...heights) - Math.min(...heights) < .01, "Box3D supplies vertical travel");
+  for (const phase of [0, .5, 1]) {
+    playLocomotion(model, 8, 1, 0, true, true, phase);
+    mixer.update(.1);
+    assert.equal(current, jump);
+    assert.equal(current.time, phase * clip.duration);
+  }
+  playLocomotion(model, 8, 1, 0, true, true, null);
+  assert.equal(current, actions.get("run"));
+});
+
 test("both actual character rigs animate independently, retain proportions and restart after cleanup", async () => {
   const { clone } = await import("three/examples/jsm/utils/SkeletonUtils.js");
   const { retargetLocomotion, LocomotionPlayer, LocomotionClock, GAITS } =

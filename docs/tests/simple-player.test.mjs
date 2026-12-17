@@ -1,13 +1,119 @@
 import test, { describe } from 'node:test';
 import assert from 'node:assert/strict';
-import { Object3D } from 'three';
+import { BackSide, DoubleSide, Bone, Layers, Mesh, Object3D } from 'three';
 import { createRagdollSettings } from 'react-three-game/core';
 import { b3, CapsuleMover } from 'react-three-game/physics';
-import { CharacterControllerComponent } from '../app/demo/components/CharacterControllerComponent.tsx';
+import { CharacterControllerComponent } from '../app/demo/controller-workshop/components/CharacterControllerComponent.tsx';
 import { Box3DWorld } from '../app/demo/components/box3d/Box3DWorld.ts';
 import { createRagdoll } from '../app/demo/components/box3d/Box3DRagdollComponent.tsx';
 import village from '../public/prefabs/village/village.json' with { type: 'json' };
 import { createPlatformSupport } from '../app/demo/killbox/components/platformSupport.ts';
+import { headLayer, setBodyShadowSide, setHeadShadowLayer } from '../app/demo/controller-workshop/components/firstPersonBody.ts';
+import { colliderEdges } from '../app/demo/components/box3d/ColliderOutlines.tsx';
+
+test('first-person clothing casts from back faces without altering shared materials', () => {
+    const root = new Object3D(), shirt = new Mesh(), sleeve = new Mesh();
+    const material = shirt.material;
+    material.side = DoubleSide;
+    sleeve.material = [material];
+    root.add(shirt, sleeve);
+    const restore = setBodyShadowSide(root);
+    assert.equal(material.shadowSide, null);
+    assert.equal(shirt.material.shadowSide, BackSide);
+    assert.equal(shirt.material.side, DoubleSide);
+    assert.equal(shirt.material, sleeve.material[0]);
+    restore();
+    assert.equal(shirt.material, material);
+    assert.equal(sleeve.material[0], material);
+});
+
+test('first-person head meshes and attachments still cast shadows and return in Edit mode', () => {
+    const root = new Object3D(), head = new Bone(), camera = new Layers(), sun = new Layers();
+    sun.enable(headLayer);
+    head.name = 'mixamorigHead';
+    const hat = new Mesh(), face = new Mesh(), shirt = new Mesh();
+    face.name = 'Head_mesh_1';
+    shirt.name = 'Shirt_mesh';
+    face.layers.enable(4);
+    head.add(hat);
+    root.add(head, face, shirt);
+    const restore = setHeadShadowLayer(root);
+    for (const part of [hat, face, shirt]) {
+        assert.ok(part.visible && sun.test(part.layers));
+        assert.equal(camera.test(part.layers), part === shirt);
+    }
+    restore();
+    assert.equal(face.layers.mask, 17);
+    assert.ok(camera.test(hat.layers));
+});
+
+test('jump animation follows an accepted takeoff, ignores midair presses and ends on contact', t => {
+    const world = new Box3DWorld();
+    t.after(() => world.dispose());
+    world.createBox([10, .5, 10], { position: [0, -.5, 0] });
+    const actor = world.createCharacter([0, 1, 0], .35, 1.8, 0);
+    const step = (jump = 0) => actor.step(0, 0, jump, 1 / 60);
+    for (let i = 0; i < 30; i++) {
+        step();
+        assert.equal(actor.jumpProgress, null);
+    }
+    step(5);
+    assert.ok(actor.jumpProgress > 0 && actor.jumpProgress < .05);
+    for (let i = 0; i < 29; i++) step(i === 20 ? 5 : 0);
+    assert.ok(Math.abs(actor.jumpProgress - .5) < .02);
+    for (let i = 0; i < 40; i++) step();
+    assert.equal(actor.jumpProgress, null);
+});
+
+describe('Controller jump momentum', () => {
+    function setup(t) {
+        const world = new Box3DWorld();
+        t.after(() => world.dispose());
+        world.createBox([20, .5, 20], { position: [0, -.5, 0] });
+        const actor = world.createCharacter([0, 1, 0], .35, 1.8, 0);
+        for (let i = 0; i < 30; i++) actor.step(0, 0, 0, 1 / 60);
+        return { world, actor };
+    }
+
+    test('a running jump coasts through key release and resumes ground control on landing', t => {
+        const { actor } = setup(t);
+        actor.step(0, -8, 0, 1 / 60);
+        const start = actor.position[2];
+        actor.step(0, 0, 5, 1 / 60);
+        for (let i = 1; i < 30; i++) actor.step(0, i < 15 ? -2 : 0, 0, 1 / 60);
+        assert.ok(Math.abs(actor.position[2] - start + 4) < .01);
+        for (let i = 0; i < 40; i++) actor.step(0, 0, 0, 1 / 60);
+        const landed = actor.position[2];
+        assert.ok(Math.abs(landed - start + 8) < .2);
+        actor.step(0, 0, 0, 1 / 60);
+        assert.equal(actor.position[2], landed);
+    });
+
+    test('air steering limits reversal across substep rates and can be disabled', t => {
+        for (const hz of [60, 120]) {
+            const { actor } = setup(t);
+            actor.step(0, -8, 5, 1 / hz);
+            const start = actor.position[2];
+            for (let i = 0; i < hz / 4; i++) actor.step(0, 8, 0, 1 / hz, 4);
+            assert.ok(Math.abs(actor.position[2] - start + 1.875) < .01);
+            for (let i = 0; i < hz / 4; i++) actor.step(8, 0, 0, 1 / hz, 0);
+            assert.equal(actor.position[0], 0);
+            assert.ok(Math.abs(actor.position[2] - start + 3.625) < .01);
+        }
+    });
+
+    test('a wall clips the blocked axis and preserves the slide along it', t => {
+        const { world, actor } = setup(t);
+        world.createBox([10, 3, .25], { position: [0, 3, -2] });
+        actor.step(3, -6, 5, 1 / 60);
+        for (let i = 1; i < 30; i++) actor.step(0, 0, 0, 1 / 60);
+        assert.ok(Math.abs(actor.position[0] - 1.5) < .01);
+        assert.ok(Math.abs(actor.position[2] + 1.4) < .02);
+        const z = actor.position[2];
+        actor.step(0, 6, 0, 1 / 60);
+        assert.ok(actor.position[2] > z, 'can steer away immediately after contact');
+    });
+});
 
 describe('Village Box3D physics', () => {
     test('the player can walk on terrain, push a sleeping box, and stop at a wall', t => {
@@ -103,4 +209,26 @@ describe('Moving platform support', () => {
         support.carry(position);
         assert.deepEqual(position, start, 'jumping detaches from the lift');
     });
+});
+
+test('Box3D debug geometry uses the live shapes for all six collider choices', t => {
+    const world = new Box3DWorld();
+    t.after(() => world.dispose());
+    const vertices = new Float32Array([-1, 0, -1, 1, 0, -1, 0, 0, 1, 0, 2, 0]);
+    world.createBox([1, 2, 3]);
+    world.createSphere(1, {});
+    world.createCapsule(.5, 1, {});
+    world.createConvex(b3.b3CreateCylinder(1, 1, 0, 16), {});
+    world.createConvex(b3.b3CreateHull(vertices), {});
+    world.createTerrain(vertices, new Uint32Array([0, 1, 2]), .5);
+    const bodies = [...world.colliders()];
+    assert.equal(bodies.length, 6);
+    for (const { body, collider } of bodies) {
+        const edges = colliderEdges(collider);
+        assert.ok(edges.attributes.position.count >= 6);
+        assert.ok(edges.attributes.position.array.every(Number.isFinite));
+        edges.dispose();
+        world.removeBody(body);
+    }
+    assert.equal([...world.colliders()].length, 0);
 });

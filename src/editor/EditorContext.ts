@@ -1,14 +1,11 @@
-import type { PrefabDocumentApi } from '../core/prefabDocumentApi.js';
 import { createContext, useContext } from "react";
 import type { PrefabApi, Scene } from "../runtime/scene/SceneContext.js";
 import type { Prefab } from "../core/types.js";
 
 import type { SceneAgent } from "./agent/sceneAgent.js";
 
-export interface PrefabEditorRef extends Scene, PrefabApi, PrefabDocumentApi {
+export interface PrefabEditorRef extends Scene, PrefabApi {
     scene: SceneAgent;
-    /** Open a document and start a fresh undo history. */
-    load: (prefab: Prefab) => void;
 }
 
 export interface EditorContextType {
@@ -21,7 +18,6 @@ export interface EditorContextType {
     setPositionSnap: (resolution: number) => void;
     rotationSnap: number;
     setRotationSnap: (resolution: number) => void;
-    onFocusNode?: (nodeId: string) => void;
 }
 
 export const EditorContext = createContext<EditorContextType | null>(null);

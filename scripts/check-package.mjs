@@ -47,7 +47,7 @@ try {
     writeFileSync(join(directory, 'consumer.mts'), `
         import { createPrefabStore, evaluateSceneCommands, type Prefab, type SceneCommandBatch } from 'react-three-game/core';
         import { convert } from 'react-three-game/node';
-        import { EditorSelection, registerEditorTool, registerEditorNodePreset, useEditorToolSession, attachPointerTool, NumberField, UnsettableField, type FieldDefinition, type ComponentEditorProps } from 'react-three-game/editor';
+        import { useEditorRef, EditorSelection, registerEditorTool, registerEditorNodePreset, useEditorToolSession, attachPointerTool, NumberField, UnsettableField, type FieldDefinition, type ComponentEditorProps } from 'react-three-game/editor';
         import { useComponentActive, useGameEvent, type Component, type ComponentContext, usePrefab } from 'react-three-game/viewer';
         const definition: Component<{ speed?: number }> = {
             name: 'ConsumerBehavior', category: 'misc', exclusive: 'consumer-behavior',
@@ -70,7 +70,14 @@ try {
         const invalidSetup: Component['setup'] = () => {};
         // @ts-expect-error Reusable subtrees belong in packed nodes.
         const legacyDefinitions: Prefab['prefabs'] = {};
-        // @ts-expect-error Authored edits belong to usePrefabDocument.
+        function useEditorScene() {
+            const editor = useEditorRef();
+            const scene: NonNullable<Window['scene']> = editor.scene;
+            // @ts-expect-error Editor mutations go through editor.scene.
+            editor.update('cube', (node: Prefab['root']) => node);
+            return scene;
+        }
+        // @ts-expect-error Runtime prefab handles do not mutate authored data.
         const runtimeUpdate: ReturnType<typeof usePrefab>['update'] = () => {};
         const renderingRole: Component['slot'] = 'geometry';
         const optionalFields = [{ name: 'exposure', label: 'Exposure', type: 'number', allowUnset: true, initialValue: 1 }] satisfies FieldDefinition<{ exposure?: number }>[];

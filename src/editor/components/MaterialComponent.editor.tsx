@@ -1,11 +1,11 @@
 import { useCallback, useMemo, useState } from 'react';
 import type { ComponentEditorProps } from '../../core/ComponentRegistry.js';
-import { FieldRenderer, Label, NumberInput } from '../ui/Input.js';
+import { FieldRenderer, Label, NumberInput, SelectInput } from '../ui/Input.js';
 import type { FieldDefinition } from '../ui/Input.js';
 import { useEditorRef } from '../EditorContext.js';
 import { usePrefabStore } from "../../runtime/prefabs/PrefabStoreContext.js";
 import { resolveMaterialProperties, getMaterialDefinition, samePrefabValue, MATERIAL_FIELDS } from '../../core/prefab.js';
-import { collectSceneMaterials, ensureMaterialReference } from './materialPicker.js';
+import { collectSceneMaterials, shareMaterial } from './materialPicker.js';
 import { base, colors } from '../ui/styles.js';
 import type { MaterialComponentProperties, PrefabMaterial } from '../../core/types.js';
 import { TexturePicker } from '../assets/AssetBrowser.js';
@@ -117,11 +117,14 @@ function MaterialPreview({ material, basePath }: { material: PrefabMaterial; bas
     );
 }
 
+type MaterialEditorValues = PrefabMaterial & { textureFiltering?: string };
+
 function MaterialComponentEditor({
     node,
     properties,
     update,
 }: ComponentEditorProps<MaterialComponentProperties>) {
+    const [customFilters, setCustomFilters] = useState(false);
     const [settingsOpen, setSettingsOpen] = useState(false);
     const [materialError, setMaterialError] = useState('');
     const editor = useEditorRef();
@@ -135,12 +138,15 @@ function MaterialComponentEditor({
     const canEditMaterial = !!definition;
     const replaceMaterial = (patch: Partial<MaterialComponentProperties>) =>
         update({ ...Object.fromEntries(MATERIAL_FIELDS.map(key => [key, undefined])), ...patch });
-    const editorValues: PrefabMaterial = resolveMaterialProperties({ ...material, name: materialName });
+    const editorValues: MaterialEditorValues = resolveMaterialProperties({ ...material, name: materialName });
     const { materialType, texture: hasTexture, repeat: hasRepeat } = editorValues;
+    const filtering = customFilters || !editorValues.generateMipmaps || editorValues.anisotropy !== 1 ||
+        editorValues.minFilter !== 'LinearMipmapLinearFilter' ? 'custom' :
+        editorValues.magFilter === 'NearestFilter' ? 'pixelated' : 'smooth';
     const isStandardMaterial = materialType === 'standard';
     const isSpriteMaterial = materialType === 'sprite';
 
-    const fields: FieldDefinition<PrefabMaterial>[] = [
+    const fields: FieldDefinition<MaterialEditorValues>[] = [
         { name: 'name', type: 'string', label: 'Name' },
         {
             name: 'materialType',
@@ -255,7 +261,17 @@ function MaterialComponentEditor({
             if (isStandardMaterial) fields.push({ name: 'parallaxScale', type: 'number', label: 'Parallax depth (normal map alpha)', min: 0, max: 0.1, step: 0.001 });
         }
 
-        fields.push(
+        fields.push({
+            name: 'textureFiltering', type: 'custom', label: 'Filtering',
+            render: ({ onChangeMultiple }) => <SelectInput value={filtering}
+                options={[{ value: 'smooth', label: 'Smooth' }, { value: 'pixelated', label: 'Pixelated' }, { value: 'custom', label: 'Custom' }]}
+                onChange={value => {
+                    setCustomFilters(value === 'custom');
+                    if (value !== 'custom') onChangeMultiple({ generateMipmaps: true, anisotropy: 1,
+                        minFilter: 'LinearMipmapLinearFilter', magFilter: value === 'pixelated' ? 'NearestFilter' : 'LinearFilter' });
+                }} />,
+        });
+        if (filtering === 'custom') fields.push(
             { name: 'generateMipmaps', type: 'boolean', label: 'Generate Mipmaps' },
             { name: 'anisotropy', type: 'number', label: 'Anisotropic filtering', min: 1, max: 16, step: 1 },
             {
@@ -313,10 +329,7 @@ function MaterialComponentEditor({
                         onClick={() => {
                             if (selected) return;
                             try {
-                                editor.batch(() => {
-                                    const reference = ensureMaterialReference(editor, item.nodeId, item.componentKey);
-                                    replaceMaterial({ name: reference });
-                                });
+                                shareMaterial(editor.scene, item.nodeId, item.componentKey, node.id);
                                 setMaterialError('');
                             } catch (error) {
                                 setMaterialError(error instanceof Error ? error.message : 'Could not share material.');

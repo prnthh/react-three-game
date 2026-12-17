@@ -110,10 +110,11 @@ export function ShadowBiasField({
 }
 
 type ShadowValues = typeof shadowDefaults;
-export function ShadowSection({ values, update, updatePolicy, children }: {
+export function ShadowSection({ values, update, updatePolicy, summary, children }: {
     values: ShadowValues;
     update: (values: Partial<ShadowValues>) => void;
     updatePolicy?: ReactNode;
+    summary?: ReactNode;
     children?: ReactNode;
 }) {
     const fields = { values, onChange: update };
@@ -121,18 +122,25 @@ export function ShadowSection({ values, update, updatePolicy, children }: {
         const { default: fallback, ...limits } = localLightProperties[name];
         return <NumberField name={name} label={label} {...fields} {...limits} fallback={fallback} commitOnBlur={name === 'shadowMapSize'} />;
     }
+    const controls = <>
+        {updatePolicy ?? <BooleanField name="shadowAutoUpdate" label="Update Every Frame" {...fields} fallback={true} />}
+        {numberField('shadowMapSize', 'Map Size')}
+        <ShadowBiasField name="shadowBias" label="Bias" {...fields} />
+        <ShadowBiasField name="shadowNormalBias" label="Normal Bias" {...fields} />
+        {numberField('shadowIntensity', 'Opacity')}
+        {numberField('shadowRadius', 'Softness')}
+        {numberField('shadowCameraNear', 'Near')}
+        {numberField('shadowCameraFar', 'Far')}
+        {children}
+    </>;
     return <LightSection title="Shadow">
         <BooleanField name="castShadow" label="Cast Shadow" {...fields} />
-        {values.castShadow && <>
-            {updatePolicy ?? <BooleanField name="shadowAutoUpdate" label="Update Every Frame" {...fields} fallback={true} />}
-            {numberField('shadowMapSize', 'Map Size')}
-            <ShadowBiasField name="shadowBias" label="Bias" {...fields} />
-            <ShadowBiasField name="shadowNormalBias" label="Normal Bias" {...fields} />
-            {numberField('shadowIntensity', 'Opacity')}
-            {numberField('shadowRadius', 'Softness')}
-            {numberField('shadowCameraNear', 'Near')}
-            {numberField('shadowCameraFar', 'Far')}
-            {children}
-        </>}
+        {values.castShadow && (summary ? <>
+            {summary}
+            <details>
+                <summary style={{ cursor: 'pointer', fontSize: 12 }}>Advanced</summary>
+                <div style={{ display: 'grid', gap: 6, marginTop: 6 }}>{controls}</div>
+            </details>
+        </> : controls)}
     </LightSection>;
 }

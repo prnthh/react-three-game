@@ -18,6 +18,7 @@ const options: DemoOption[] = [
     { label: "Relay Yard FPS", href: "/demo/fps" },
     { label: "Frozen Yard", href: "/demo/frozen-yard" },
     { label: "Terrain Workshop", href: "/demo/terrain" },
+    { label: "Controller Workshop", href: "/demo/controller-workshop" },
     { label: "Parkour", href: "/demo/parkour" },
     { label: "Point n Click", href: "/demo/stage" },
     { label: "Killbox FPS", href: "/demo/killbox" },

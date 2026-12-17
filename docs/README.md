@@ -14,6 +14,7 @@ Start with `/viewer` and `/demo/customcomponent`. Both render [the same prefab](
 | `/demo/assetviewer` | [Asset manifest and previews](app/demo/assetviewer/page.tsx) | Select a model or texture to preview it in the shared canvas. |
 | `/demo/musicvideo` | [Cutscene director](app/demo/musicvideo/page.tsx) | Press Play to run the [timeline](app/demo/musicvideo/README.md) with audio. |
 | `/demo/stage` | [Game events and scene changes](app/demo/stage/page.tsx) | Click to move or start dialogue in Detective Oni. |
+| `/demo/controller-workshop` | [Controller Workshop](app/demo/controller-workshop/page.tsx) | Press Play and click the viewport for mouse look. WASD moves, Shift runs, Space jumps, and Esc releases the mouse. |
 | `/demo/terrain` | [Terrain and physics](app/demo/terrain/page.tsx) | Select a landscape tile and [paint its materials](app/demo/terrain/README.md). |
 | `/demo/village` | [Custom inspector and physics](app/demo/village/page.tsx) | Inspect a building or press Play to walk around. |
 | `/demo/grassworld` | [Streamed terrain](app/demo/grassworld/page.tsx) | Move the ball to shift the [terrain window](app/demo/grassworld/README.md). |

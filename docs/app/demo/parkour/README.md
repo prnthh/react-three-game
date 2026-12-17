@@ -26,7 +26,7 @@ collision, movement and replay checks.
 
 ## Benchmarking a run
 
-Open [/demo/parkour?debug](http://localhost:3000/demo/parkour?debug) and filter
+Open [/demo/parkour?debug](http://localhost:6001/demo/parkour?debug) and filter
 the browser console for `[parkour-profile]`. Let the course settle, click the
 canvas to capture the pointer, hold W, then press T to restart with the recorded
 ghost. Compare the same route, viewport and browser across runs.

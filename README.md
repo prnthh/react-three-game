@@ -52,7 +52,9 @@ export function Editor() {
 }
 ```
 
-Use **Save Prefab** to download JSON or supply `onSaveScene` to persist edits in your app.
+The editor UI calls the same [JavaScript scene API](docs/public/editor-scene-for-agents.md) available in the browser console. Run `window.scene.info()` and `window.scene.help()` to inspect the mounted editor. Edits from either path share undo history.
+
+Use **Save Prefab** for a JSON download. If your app supplies `onSaveScene`, call `await window.scene.save()` for host persistence.
 
 ## Where to go next
 

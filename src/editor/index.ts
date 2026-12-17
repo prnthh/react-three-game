@@ -8,9 +8,6 @@ export type { PrefabEditorProps, PrefabEditorProviderProps, PrefabEditorRef } fr
 export { useEditorContext, useEditorRef } from "./EditorContext.js";
 export type { EditorContextType } from "./EditorContext.js";
 
-export { usePrefabStore, usePrefabStoreApi } from "../runtime/prefabs/PrefabStoreContext.js";
-export type { PrefabStoreApi, PrefabStoreState } from "../core/prefabStore.js";
-
 export {
   FieldRenderer,
   UnsettableField,
@@ -66,14 +63,6 @@ export { registerComponentEditor } from "./ComponentEditors.js";
 export type { SceneCommand, SceneCommandBatch, SceneCommandResult } from "../core/sceneCommands.js";
 
 export type { SceneAgent, SceneBatch, SceneSearchOptions, SceneGetManyOptions } from "./agent/sceneAgent.js";
-export { createSceneTools, createSceneToolGuide } from './agent/sceneTools.js';
-export type { SceneTool, SceneToolResult } from './agent/sceneTools.js';
-export { SceneToolsPanel } from './agent/SceneToolsPanel.js';
-export { registerSceneWebMCP } from './agent/sceneWebMCP.js';
-export type { SceneModelContext, SceneWebMCPStatus } from './agent/sceneWebMCP.js';
-
-export { usePrefabDocument } from "../runtime/prefabs/prefabApi.js";
-export type { PrefabDocumentApi } from "../core/prefabDocumentApi.js";
 
 export { loadAssetManifest, type AssetManifest } from '../runtime/assets/assetManifest.js';
 

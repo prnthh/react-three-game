@@ -1,7 +1,6 @@
 import { beginGroupTransform } from "./groupTransform.js";
 import { SharedCanvas } from "./assets/AssetBrowser.js";
 import { resolveGameObject } from '../runtime/scene/gameObject.js';
-import { createPrefabDocumentApi } from '../core/prefabDocumentApi.js';
 import { importCollisionModel } from '../core/modelPrefab.js';
 import { renderSceneCapture, withSceneCapture } from '../runtime/rendering/sceneCapture.js';
 import { createEditorToolController, EditorToolsContext } from "./tools/EditorTools.js";
@@ -26,7 +25,6 @@ import { createNode } from "../core/prefab.js";
 import EditorUI from "./EditorUI.js";
 import { createSceneAgent, type SceneAgentHost, type SceneCaptureOptions } from "./agent/sceneAgent.js";
 import { exposeSceneAgent } from "./agent/sceneAgentBridge.js";
-import { SceneToolsPanel } from './agent/SceneToolsPanel.js';
 import { base, toolbar } from "./ui/styles.js";
 import { exportGLB as exportGLBFile, focusCameraOnObject } from "./documentIO.js";
 import { loadDroppedAssets } from "./assets/loadFiles.js";
@@ -218,9 +216,9 @@ export interface PrefabEditorProps {
     mode?: PrefabEditorMode;
     onPointerEvent?: React.ComponentProps<typeof PrefabRoot>["onPointerEvent"];
     showUI?: boolean;
-    /** Expose the headless page API. Enabled by default in editors, independent of showUI. */
+    /** Expose the editor’s scene API on window.scene. Defaults to true, independent of showUI. */
     agentTools?: boolean;
-    /** Optional host persistence adapter. Agent saves never trigger a file dialog. */
+    /** Optional host persistence adapter. scene.save() never triggers a file dialog. */
     onSaveScene?: (prefab: Prefab) => void | Promise<void>;
     /** Host-owned starter document for the New Prefab menu action. Defaults to an empty prefab. */
     createPrefab?: () => Prefab;
@@ -279,9 +277,7 @@ function useEditorState({ basePath = "", prefab, mode: providedMode = PrefabEdit
     const cancelTransform = useCallback(() => activeTransform.current?.(), []);
 
     const prefabValue = useMemo(() => createPrefabApi(prefabStore, prefabRegistry, basePath), [basePath, prefabRegistry, prefabStore]);
-    const document = useMemo(() => createPrefabDocumentApi(prefabStore), [prefabStore]);
     const { getObject } = prefabValue;
-    const { update } = document;
     const getRoot = useCallback(() => prefabValue.root, [prefabValue]);
     useLayoutEffect(() => history.connect(), [history]);
     useLayoutEffect(() => history.setEnabled(isEditMode), [history, isEditMode]);
@@ -314,10 +310,6 @@ function useEditorState({ basePath = "", prefab, mode: providedMode = PrefabEdit
         setRuntimeVersion(version => version + 1);
         await new Promise<void>(resolve => requestAnimationFrame(() => requestAnimationFrame(() => resolve())));
     }, [cancelTransform, onResetScene, editorTools]);
-
-    const toggleMode = () => {
-        startTransition(() => updateMode(isEditMode ? PrefabEditorMode.Play : PrefabEditorMode.Edit));
-    };
 
     const loadPrefab = useCallback((nextPrefab: Prefab) => {
         editorTools.end();
@@ -354,18 +346,6 @@ function useEditorState({ basePath = "", prefab, mode: providedMode = PrefabEdit
         history.redo();
     }, [cancelTransform, history, editorTools]);
 
-    useEffect(() => {
-        if (!isEditMode) return;
-
-        const handleKeyDown = (e: KeyboardEvent) => {
-            if (!(e.ctrlKey || e.metaKey)) return;
-            if (e.key === 'z' && !e.shiftKey) { e.preventDefault(); undo(); }
-            else if ((e.shiftKey && e.key === 'z') || e.key === 'y') { e.preventDefault(); redo(); }
-        };
-        window.addEventListener('keydown', handleKeyDown);
-        return () => window.removeEventListener('keydown', handleKeyDown);
-    }, [isEditMode, redo, undo]);
-
     const clearSelection = useCallback(async () => {
         setSelection(null);
         await new Promise<void>(resolve => {
@@ -383,16 +363,6 @@ function useEditorState({ basePath = "", prefab, mode: providedMode = PrefabEdit
 
         focusCameraOnObject(object, camera, controls.target, () => controls.update?.());
     }, [getObject, editorTools]);
-
-    const saveTransforms = (targets: { id: string; object: Object3D }[]) => document.batch(() => {
-        for (const { id, object } of targets) {
-            update(id, node => updateTransform(node, () => ({
-                position: object.position.toArray(),
-                rotation: [object.rotation.x, object.rotation.y, object.rotation.z],
-                scale: object.scale.toArray(),
-            })));
-        }
-    });
 
     const toRootLocalPosition = useCallback((worldPosition: Vector3): Vec3 => {
         const point = worldPosition.clone();
@@ -426,95 +396,6 @@ function useEditorState({ basePath = "", prefab, mode: providedMode = PrefabEdit
         return { ...decomposed.root, name: modelName || decomposed.root.name };
     }, [basePath, importModel]);
 
-    useEffect(() => {
-        if (!enableWindowDrop || !isEditMode) return;
-
-        function clearDropPreview() {
-            hasDropPositionRef.current = false;
-            const preview = dropPreviewRef.current;
-            if (preview) preview.visible = false;
-            canvasStateRef.current?.invalidate();
-        }
-
-        function handleDragOver(e: DragEvent) {
-            e.preventDefault();
-            e.stopPropagation();
-            const canvasState = canvasStateRef.current;
-            if (!canvasState) return;
-            const position = dropPositionRef.current;
-            if (!raycastDropPosition(e, canvasState, position)) return;
-            hasDropPositionRef.current = true;
-            const preview = dropPreviewRef.current;
-            if (preview) {
-                preview.position.copy(position);
-                preview.visible = true;
-            }
-            canvasState.invalidate();
-        }
-
-        function handleDrop(e: DragEvent) {
-            e.preventDefault();
-            e.stopPropagation();
-
-            const runtime = runtimeRef.current;
-            const canvasState = canvasStateRef.current;
-            const worldPosition = dropPositionRef.current;
-            if (canvasState) {
-                hasDropPositionRef.current = raycastDropPosition(
-                    e,
-                    canvasState,
-                    worldPosition,
-                ) || hasDropPositionRef.current;
-            }
-            if (!runtime || !hasDropPositionRef.current) {
-                clearDropPreview();
-                return;
-            }
-            const position = toRootLocalPosition(worldPosition);
-            clearDropPreview();
-
-            // Publish the node only once the scene and inspector can resolve its local asset.
-            const add = (node: GameObject) => {
-                document.add(offsetNodePosition(node, position));
-                setSelectedId(node.id);
-            };
-            const reportError = (error: unknown) => console.error('Drop asset error:', error);
-            void loadDroppedAssets(e.dataTransfer, {
-                onModelLoaded: (model, filename, file) => {
-                    if (runtimeRef.current !== runtime) return;
-                    add(createDroppedModel(runtime, model, filename, file));
-                },
-                onTextureLoaded: (texture, filename, file) => {
-                    if (runtimeRef.current !== runtime) return;
-                    const path = getPrefabAssetRef(filename, 'textures');
-                    runtime.registerTexture(withBasePath(basePath, path), texture);
-                    add(createNode(file.name.replace(/\.[^.]+$/, ''), {
-                        geometry: { type: 'Geometry', properties: { geometryType: 'plane', args: [1, 1] } },
-                        material: { type: 'Material', properties: {
-                            name: `material-${crypto.randomUUID()}`, materialType: 'basic', texture: path, transparent: true,
-                        } },
-                    }));
-                },
-                onLoadError: reportError,
-            }).catch(reportError);
-        }
-
-        function handleDragLeave(e: DragEvent) {
-            if (e.clientX > 0 && e.clientY > 0 && e.clientX < window.innerWidth && e.clientY < window.innerHeight) return;
-            clearDropPreview();
-        }
-
-        window.addEventListener('dragover', handleDragOver);
-        window.addEventListener('dragleave', handleDragLeave);
-        window.addEventListener('drop', handleDrop);
-        return () => {
-            window.removeEventListener('dragover', handleDragOver);
-            window.removeEventListener('dragleave', handleDragLeave);
-            window.removeEventListener('drop', handleDrop);
-            clearDropPreview();
-        };
-    }, [basePath, createDroppedModel, document, enableWindowDrop, isEditMode, setSelectedId, toRootLocalPosition]);
-
     const sceneValue = useMemo<Scene>(() => ({
         editable: true,
         get root() { return prefabValue.root; },
@@ -547,6 +428,7 @@ function useEditorState({ basePath = "", prefab, mode: providedMode = PrefabEdit
             await new Promise<void>(resolve => requestAnimationFrame(() => requestAnimationFrame(() => resolve())));
         },
         resetScene,
+        openPrefab: loadPrefab,
         setSelection,
         getView: () => {
             const camera = canvasStateRef.current?.get().camera;
@@ -691,22 +573,137 @@ function useEditorState({ basePath = "", prefab, mode: providedMode = PrefabEdit
         return exposeSceneAgent(window, sceneAgent.scene);
     }, [agentTools, sceneAgent]);
 
+    const { scene } = sceneAgent;
     const editorRefValue = useMemo<PrefabEditorRef>(() => ({
-        ...prefabValue,
-        ...document,
-        ...sceneValue,
-        scene: sceneAgent.scene,
-        load: loadPrefab,
-    }), [sceneAgent, loadPrefab, prefabValue, document, sceneValue]);
+        ...prefabValue, ...sceneValue, scene,
+    }), [scene, prefabValue, sceneValue]);
+
+    const select = useCallback((id: string | null, additive = false) => {
+        if (id && prefabStore.getState().nodesById[id]?.locked) return;
+        scene.select({ id, additive });
+    }, [prefabStore, scene]);
+    const saveTransforms = (targets: { id: string; object: Object3D }[]) => {
+        if (!targets.length) return;
+        scene.batch({
+            expectedRevision: scene.info().revision,
+            commands: targets.map(({ id, object }) => ({
+                op: 'transform', id, position: object.position.toArray(),
+                rotation: [object.rotation.x, object.rotation.y, object.rotation.z],
+                scale: object.scale.toArray(),
+            })),
+        });
+    };
+
+    useEffect(() => {
+        if (!isEditMode) return;
+
+        const handleKeyDown = (e: KeyboardEvent) => {
+            if (e.defaultPrevented || isEditableKeyboardTarget(e.target) || !(e.ctrlKey || e.metaKey)) return;
+            const key = e.key.toLowerCase();
+            if (key === 'z' && !e.shiftKey) { e.preventDefault(); scene.undo(); }
+            else if ((e.shiftKey && key === 'z') || key === 'y') { e.preventDefault(); scene.redo(); }
+        };
+        window.addEventListener('keydown', handleKeyDown);
+        return () => window.removeEventListener('keydown', handleKeyDown);
+    }, [isEditMode, scene]);
+
+    useEffect(() => {
+        if (!enableWindowDrop || !isEditMode) return;
+
+        function clearDropPreview() {
+            hasDropPositionRef.current = false;
+            const preview = dropPreviewRef.current;
+            if (preview) preview.visible = false;
+            canvasStateRef.current?.invalidate();
+        }
+
+        function handleDragOver(e: DragEvent) {
+            e.preventDefault();
+            e.stopPropagation();
+            const canvasState = canvasStateRef.current;
+            if (!canvasState) return;
+            const position = dropPositionRef.current;
+            if (!raycastDropPosition(e, canvasState, position)) return;
+            hasDropPositionRef.current = true;
+            const preview = dropPreviewRef.current;
+            if (preview) {
+                preview.position.copy(position);
+                preview.visible = true;
+            }
+            canvasState.invalidate();
+        }
+
+        function handleDrop(e: DragEvent) {
+            e.preventDefault();
+            e.stopPropagation();
+
+            const runtime = runtimeRef.current;
+            const canvasState = canvasStateRef.current;
+            const worldPosition = dropPositionRef.current;
+            if (canvasState) {
+                hasDropPositionRef.current = raycastDropPosition(
+                    e,
+                    canvasState,
+                    worldPosition,
+                ) || hasDropPositionRef.current;
+            }
+            if (!runtime || !hasDropPositionRef.current) {
+                clearDropPreview();
+                return;
+            }
+            const position = toRootLocalPosition(worldPosition);
+            clearDropPreview();
+
+            // Publish the node only once the scene and inspector can resolve its local asset.
+            const add = (node: GameObject) => {
+                scene.create({ parentId: scene.info().rootId, node: offsetNodePosition(node, position) });
+                scene.select({ id: node.id });
+            };
+            const reportError = (error: unknown) => console.error('Drop asset error:', error);
+            void loadDroppedAssets(e.dataTransfer, {
+                onModelLoaded: (model, filename, file) => {
+                    if (runtimeRef.current !== runtime) return;
+                    add(createDroppedModel(runtime, model, filename, file));
+                },
+                onTextureLoaded: (texture, filename, file) => {
+                    if (runtimeRef.current !== runtime) return;
+                    const path = getPrefabAssetRef(filename, 'textures');
+                    runtime.registerTexture(withBasePath(basePath, path), texture);
+                    add(createNode(file.name.replace(/\.[^.]+$/, ''), {
+                        geometry: { type: 'Geometry', properties: { geometryType: 'plane', args: [1, 1] } },
+                        material: { type: 'Material', properties: {
+                            name: `material-${crypto.randomUUID()}`, materialType: 'basic', texture: path, transparent: true,
+                        } },
+                    }));
+                },
+                onLoadError: reportError,
+            }).catch(reportError);
+        }
+
+        function handleDragLeave(e: DragEvent) {
+            if (e.clientX > 0 && e.clientY > 0 && e.clientX < window.innerWidth && e.clientY < window.innerHeight) return;
+            clearDropPreview();
+        }
+
+        window.addEventListener('dragover', handleDragOver);
+        window.addEventListener('dragleave', handleDragLeave);
+        window.addEventListener('drop', handleDrop);
+        return () => {
+            window.removeEventListener('dragover', handleDragOver);
+            window.removeEventListener('dragleave', handleDragLeave);
+            window.removeEventListener('drop', handleDrop);
+            clearDropPreview();
+        };
+    }, [basePath, createDroppedModel, scene, enableWindowDrop, isEditMode, toRootLocalPosition]);
 
     return {
-        basePath, prefabStore, prefabValue, sceneValue, editorRefValue, runtimeRef, runtimeVersion, resetScene,
-        editorTools, activeTool, agentTools,
-        isEditMode, selectedIds, selectedId, setSelection, onPointerEvent, getRoot,
+        basePath, prefabStore, prefabValue, sceneValue, editorRefValue, runtimeRef, runtimeVersion, scene,
+        editorTools, activeTool,
+        isEditMode, selectedIds, selectedId, setSelection: select, onPointerEvent, getRoot,
         canvasStateRef, dropPreviewRef, controlsRef, transformControlsRef,
         transformMode, setTransformMode, scaleSnap, setScaleSnap,
         positionSnap, setPositionSnap, rotationSnap, setRotationSnap,
-        handleFocusNode, saveTransforms, activeTransform, toggleMode, canUndo, canRedo,
+        saveTransforms, activeTransform, canUndo, canRedo,
     };
 }
 
@@ -733,7 +730,6 @@ export const PrefabEditorProvider = forwardRef<PrefabEditorRef, PrefabEditorProv
                                 scaleSnap: state.scaleSnap, setScaleSnap: state.setScaleSnap,
                                 positionSnap: state.positionSnap, setPositionSnap: state.setPositionSnap,
                                 rotationSnap: state.rotationSnap, setRotationSnap: state.setRotationSnap,
-                                onFocusNode: state.isEditMode ? state.handleFocusNode : undefined,
                             }}>{props.children}<SharedCanvas /></EditorContext.Provider>
                         </EditorToolsContext.Provider>
                     </EditorRefContext.Provider>
@@ -912,8 +908,8 @@ export function PrefabEditorScene({ children }: { children?: React.ReactNode; })
 }
 
 /** HTML controls: mount beside the canvas under the same provider. */
-export function PrefabEditorPanel({ sceneApiGuideUrl, sceneToolsPanel }: { sceneApiGuideUrl?: string; sceneToolsPanel?: React.ReactNode } = {}) {
-    const { isEditMode, toggleMode, resetScene, transformMode, setTransformMode, selectedIds, selectedId, setSelection, canUndo, canRedo, activeTool, agentTools } = useEditorStateContext();
+export function PrefabEditorPanel() {
+    const { isEditMode, scene, transformMode, setTransformMode, selectedIds, selectedId, setSelection, canUndo, canRedo, activeTool } = useEditorStateContext();
     const ToolPanel = activeTool?.definition.Panel;
     return (
         <>
@@ -932,10 +928,12 @@ export function PrefabEditorPanel({ sceneApiGuideUrl, sceneToolsPanel }: { scene
                         onClick={() => setTransformMode(mode)}>
                         {{ translate: "Move", rotate: "Rotate", scale: "Scale" }[mode]}
                     </button>)}
-                <button type="button" style={base.btn} disabled={!!activeTool} onClick={toggleMode} aria-label={isEditMode ? "Play" : "Edit"}>
+                <button type="button" style={base.btn} disabled={!!activeTool} onClick={() => startTransition(() => {
+                    void scene.setMode({ mode: isEditMode ? 'play' : 'edit' }).catch(console.error);
+                })} aria-label={isEditMode ? "Play" : "Edit"}>
                     {isEditMode ? "▶" : "⏸"}
                 </button>
-                <button type="button" style={base.btn} aria-label="Reset scene" disabled={!!activeTool} onClick={() => { void resetScene().catch(console.error); }}>↺</button>
+                <button type="button" style={base.btn} aria-label="Reset scene" disabled={!!activeTool} onClick={() => { void scene.reset().catch(console.error); }}>↺</button>
             </div>
             {isEditMode && (ToolPanel ? <ToolPanel key={activeTool!.key} canUndo={canUndo} canRedo={canRedo} /> :
                 <EditorUI
@@ -946,7 +944,6 @@ export function PrefabEditorPanel({ sceneApiGuideUrl, sceneToolsPanel }: { scene
                     canRedo={canRedo}
                 />
             )}
-            {agentTools && (sceneToolsPanel === undefined ? <SceneToolsPanel guideUrl={sceneApiGuideUrl} /> : sceneToolsPanel)}
         </>
     );
 }

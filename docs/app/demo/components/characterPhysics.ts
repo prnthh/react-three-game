@@ -1,9 +1,13 @@
 import { createNodeComponentType } from 'react-three-game/viewer';
 import type { Position } from 'react-three-game/physics';
 
+export const DEFAULT_AIR_ACCELERATION = 6;
+
 export type CharacterBody = {
     readonly position: Position;
-    step(x: number, z: number, jumpSpeed: number, dt: number): void;
+    /** Null outside an accepted jump. Takeoff is 0, the apex is .5. */
+    readonly jumpProgress: number | null;
+    step(x: number, z: number, jumpSpeed: number, dt: number, airAcceleration?: number): void;
     cameraDistance(origin: Position, direction: Position, distance: number): number;
     dispose(): void;
 };

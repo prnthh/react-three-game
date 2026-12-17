@@ -45,13 +45,14 @@ function nodePatch(value: unknown) {
         if (typeof value !== (key === 'name' ? 'string' : 'boolean')) throw new Error(`Invalid ${key}.`);
     }
 }
-function component(value: unknown) {
+function component(value: unknown, allowMissing = false) {
     const data = record(value, 'component');
     keys(data, ['type', 'properties']);
     id(data.type);
     const definition = getComponent(data.type);
-    if (!definition) throw new Error(`Unknown component type "${data.type}". Use scene.components() for available types.`);
     const props = record(data.properties, 'properties');
+    if (!definition && allowMissing) return;
+    if (!definition) throw new Error(`Unknown component type "${data.type}". Use scene.components() for available types.`);
     for (const [key, value] of Object.entries(props)) {
         const schema = definition.properties[key];
         if (!schema) throw new Error(`Unknown ${data.type} property "${key}".`);
@@ -66,7 +67,7 @@ function component(value: unknown) {
         } else if (typeof value !== (type === 'color' ? 'string' : type)) throw new Error(`Invalid ${key}: expected ${type}.`);
     }
 }
-function validateNode(node: GameObject, ids: Set<string>, existing?: PrefabState["nodesById"], rootId = node.id) {
+function validateNode(node: GameObject, ids: Set<string>, existing?: PrefabState["nodesById"], rootId = node.id, previous?: GameObject) {
     record(node, 'node');
     keys(node as unknown as Record<string, unknown>, ['id', 'name', 'hidden', 'disabled', 'locked', 'packed', 'components', 'children']);
     id(node.id);
@@ -79,8 +80,11 @@ function validateNode(node: GameObject, ids: Set<string>, existing?: PrefabState
         const groups = new Set<string>();
         for (const [key, value] of Object.entries(components)) {
             id(key);
-            component(value);
-            const definition = getComponent(value!.type)!;
+            // A file may contain app-defined components unavailable in this editor.
+            // Preserve their JSON while keeping new component types registry-checked.
+            component(value, previous?.components?.[key]?.type === value?.type);
+            const definition = getComponent(value!.type);
+            if (!definition) continue;
             if (definition.scope === 'scene' && node.id !== rootId) throw new Error(`${definition.name} belongs on the scene root.`);
             const group = definition.exclusive;
             if (group && groups.has(group)) throw new Error(`Node "${node.id}" has multiple components in exclusive group "${group}".`);
@@ -210,10 +214,9 @@ export function evaluateSceneCommandState(initial: PrefabState, input: unknown):
                         if (!Object.hasOwn(components, command.key)) throw new Error(`Component "${command.key}" does not exist.`);
                         delete components[command.key];
                     } else {
-                        component(command.component);
                         components[command.key] = command.component;
                     }
-                    validateNode({ ...node, components }, new Set(), undefined, state.rootId);
+                    validateNode({ ...node, components }, new Set(), undefined, state.rootId, node);
                     update({ ...node, components });
                     break;
                 }

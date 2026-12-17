@@ -138,8 +138,8 @@ test('renaming a material component only changes that node', () => {
 });
 
 test('the editor discovers unique inline materials and sharing persists a live ID reference', async t => {
-    const { collectSceneMaterials, ensureMaterialReference } = await import('../../src/editor/components/materialPicker.ts');
-    const { createPrefabDocumentApi } = await import('../../src/core/prefabDocumentApi.ts');
+    const { collectSceneMaterials, shareMaterial } = await import('../../src/editor/components/materialPicker.ts');
+    const { createSceneAgent } = await import('../../src/editor/agent/sceneAgent.ts');
     const doc = document('catalog', [
         box('red', { color: '#ff0000', roughness: 1 }),
         box('same-red', { color: '#ff0000' }),
@@ -150,19 +150,14 @@ test('the editor discovers unique inline materials and sharing persists a live I
     const catalog = collectSceneMaterials(doc.getState().nodesById);
     assert.equal(catalog.length, 3, 'deduplicates defaults and ignores unresolved reference-only nodes');
     assert.equal(catalog.filter(entry => entry.material.color === '#ff0000').length, 1);
-    const api = createPrefabDocumentApi(doc);
+    const { scene } = createSceneAgent(doc, () => ({ mode: () => 'edit', beforeCommit() {}, transaction: fn => fn() }));
     const before = denormalizePrefab(doc.getState());
-    let id, publications = 0;
+    let publications = 0;
     const unsubscribe = doc.subscribe(() => publications++);
-    api.batch(() => {
-        id = ensureMaterialReference(api, 'red', 'material');
-        api.update('blue', node => ({ ...node, components: { ...node.components,
-            material: { type: 'Material', properties: { name: id } },
-        } }));
-    });
+    const id = shareMaterial(scene, 'red', 'material', 'blue');
     unsubscribe();
     assert.equal(publications, 1, 'source promotion and assignment are one atomic edit');
-    assert.equal(ensureMaterialReference(api, 'red', 'material'), id, 'ID remains stable');
+    assert.equal(shareMaterial(scene, 'red', 'material', 'blue'), id, 'ID remains stable');
     const saved = denormalizePrefab(doc.getState());
     const loaded = createPrefabStore(JSON.parse(JSON.stringify(saved)));
     assert.equal(loaded.getState().materials[id].color, '#ff0000');

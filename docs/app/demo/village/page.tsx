@@ -10,7 +10,7 @@ import { Box3DRuntime } from '../components/box3d/Box3DRuntime';
 import { Box3DPhysicsComponent } from '../components/box3d/Box3DPhysicsComponent';
 import { Box3DRagdollComponent } from '../components/box3d/Box3DRagdollComponent';
 import { Box3DTerrainComponent, Box3DTerrainRuntime } from '../components/box3d/Box3DTerrainComponent';
-import { CharacterControllerComponent } from '../components/CharacterControllerComponent';
+import { CharacterControllerComponent } from '../controller-workshop/components/CharacterControllerComponent';
 import { PlayerStatus, PlayerStatusContext } from '../components/PlayerStatus';
 import villageScene from '../../../public/prefabs/village/village.json';
 import { BASE_PATH } from '../../basePath';

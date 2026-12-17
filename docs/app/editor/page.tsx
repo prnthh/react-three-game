@@ -1,6 +1,5 @@
 "use client";
 import DistrictRouteComponent from '../components/DistrictRouteComponent';
-import { DemoSceneTools } from '../components/agent/DemoSceneTools';
 import { Suspense, useEffect, useMemo, useState } from "react";
 import { useSearchParams } from "next/navigation";
 import { PrefabEditorProvider, PrefabEditorScene, PrefabEditorPanel, getPrefabEditorView } from "react-three-game/editor";
@@ -124,7 +123,7 @@ function EditorPage() {
             <NodeMountBudget><PrefabEditorScene /></NodeMountBudget>
             <InitialEditorView target={authoredView?.target} />
           </GameCanvas>
-          <PrefabEditorPanel sceneToolsPanel={<DemoSceneTools guideUrl={withBasePath('/editor-scene-for-agents.md')} />} />
+          <PrefabEditorPanel />
         </PrefabEditorProvider>
       )}
 

@@ -1,7 +1,7 @@
 import { useShallow } from "zustand/react/shallow";
 import { memo, MouseEvent, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { base, colors, tree } from './ui/styles.js';
-import { useEditorContext, useEditorRef } from './EditorContext.js';
+import { useEditorRef } from './EditorContext.js';
 import { Dropdown } from './ui/Dropdown.js';
 import { FileMenu, TreeContextMenu, TreeContextMenuState, TreeNodeMenu } from './EditorTreeMenus.js';
 import { createEmptyNode, isDescendant } from '../core/prefab.js';
@@ -39,7 +39,6 @@ export default function EditorTree({
     canUndo: boolean;
     canRedo: boolean;
 }) {
-    const { onFocusNode } = useEditorContext();
     const editor = useEditorRef();
     const rootId = usePrefabStore(state => state.rootId);
     const store = usePrefabStoreApi();
@@ -110,13 +109,13 @@ export default function EditorTree({
     const handleAddChild = (parentId: string) => {
         const newNode = createEmptyNode();
 
-        editor.add(newNode, parentId);
+        editor.scene.create({ node: newNode, parentId });
         setSelectedId(newNode.id);
     };
 
     const handleDuplicate = (nodeId: string) => {
         if (nodeId === rootId) return;
-        const duplicatedId = editor.duplicate(nodeId);
+        const [duplicatedId] = editor.scene.duplicate({ id: nodeId }).createdIds;
         if (duplicatedId) setSelectedId(duplicatedId);
     };
 
@@ -137,15 +136,15 @@ export default function EditorTree({
 
     const handleDelete = (nodeId: string) => {
         if (nodeId === rootId) return;
-        editor.remove(nodeId);
+        editor.scene.remove({ id: nodeId });
     };
 
     const handleToggleDisabled = (nodeId: string) => {
-        editor.update(nodeId, n => ({ ...n, disabled: !n.disabled }));
+        editor.scene.update({ id: nodeId, patch: { disabled: !store.getState().nodesById[nodeId].disabled } });
     };
 
     const handleToggleLocked = (nodeId: string) => {
-        editor.update(nodeId, n => ({ ...n, locked: !n.locked }));
+        editor.scene.update({ id: nodeId, patch: { locked: !store.getState().nodesById[nodeId].locked } });
     };
 
     const closeContextMenu = () => setContextMenu(null);
@@ -157,7 +156,7 @@ export default function EditorTree({
 
     const handleFocus = (nodeId: string) => {
         setSelectedId(nodeId);
-        onFocusNode?.(nodeId);
+        if (editor.getObject(nodeId)) editor.scene.look({ id: nodeId });
     };
 
     const renderTreeNodeMenu = (nodeId: string, isRoot: boolean, onClose: () => void) => {
@@ -208,7 +207,7 @@ export default function EditorTree({
     const handleDrop = (e: React.DragEvent<HTMLDivElement>, targetId: string, isRoot: boolean) => {
         if (!draggedIds || draggedIds.some(id => isDescendant(targetId, id, store.getState().parentIdById))) return;
         e.preventDefault();
-        editor.move(draggedIds, targetId, getDropPosition(e, isRoot));
+        editor.scene.reorder({ ids: draggedIds, targetId, position: getDropPosition(e, isRoot) });
         stopAutoScroll();
         setDraggedIds(null);
         setDropTarget(null);

@@ -1,12 +1,15 @@
 import test, { describe } from 'node:test';
 import assert from 'node:assert/strict';
-import { BackSide, DoubleSide, Bone, Layers, Mesh, Object3D } from 'three';
+import { BackSide, DoubleSide, Bone, Layers, Mesh, Object3D, CatmullRomCurve3, LineCurve3, Vector3 } from 'three';
 import { createRagdollSettings } from 'react-three-game/core';
 import { b3, CapsuleMover } from 'react-three-game/physics';
 import { CharacterControllerComponent } from '../app/demo/controller-workshop/components/CharacterControllerComponent.tsx';
 import { Box3DWorld } from '../app/demo/components/box3d/Box3DWorld.ts';
 import { createRagdoll } from '../app/demo/components/box3d/Box3DRagdollComponent.tsx';
 import village from '../public/prefabs/village/village.json' with { type: 'json' };
+import { platformProgress, samplePlatformPath } from '../app/demo/controller-workshop/components/MovingPlatformComponent.tsx';
+import workshop from '../app/demo/controller-workshop/scene.json' with { type: 'json' };
+import killbox from '../public/prefabs/killbox/killbox.json' with { type: 'json' };
 import { createPlatformSupport } from '../app/demo/components/box3d/platformSupport.ts';
 import { headLayer, setBodyShadowSide, setHeadShadowLayer } from '../app/demo/controller-workshop/components/firstPersonBody.ts';
 import { colliderEdges } from '../app/demo/components/box3d/ColliderOutlines.tsx';
@@ -166,6 +169,79 @@ describe('Village Box3D physics', () => {
 });
 
 describe('Moving platform support', () => {
+    test('a relative 3D path carries a rider along straight and curved routes', t => {
+        const start = new Vector3(10, .85, -4.5);
+        const end = new Vector3(-5, 3, 4);
+        const line = new LineCurve3(new Vector3(), end);
+        const curve = new CatmullRomCurve3([new Vector3(), new Vector3(0, 2, 3), end]);
+        const point = new Vector3();
+        assert.deepEqual(samplePlatformPath(line, .5, start, point).toArray(), [7.5, 2.35, -2.5]);
+        for (const path of [line, curve]) {
+            const world = new Box3DWorld();
+            t.after(() => world.dispose());
+            const platform = world.createBox([1.5, .15, 1.5], {
+                position: start.toArray(), type: b3.b3BodyType.b3_kinematicBody,
+            });
+            const player = world.createCharacter([10, 2, -4.5], .35, 1.8, 0);
+            for (let i = 0; i < 30; i++) player.step(0, 0, 0, 1 / 60);
+            for (let i = 1; i <= 480; i++) {
+                samplePlatformPath(path, i / 480, start, point);
+                world.setTarget(platform, { position: point.toArray(), quaternion: [0, 0, 0, 1] });
+                world.step(1 / 120);
+                player.step(0, 0, 0, 1 / 120);
+                const [x, y, z] = player.renderPosition;
+                assert.ok(Math.hypot(x - point.x, y - point.y - 1.05, z - point.z) < .02);
+            }
+            assert.ok(point.distanceTo(start.clone().add(end)) < 1e-6);
+        }
+    });
+
+    const timing = { speed: 2, playback: 'pingPong', easing: 'linear', startDelay: 0, returnDelay: 0, returnDuration: 0 };
+
+    test('workshop keeps its smooth 24 second trip and longer paths preserve speed', () => {
+        const platform = workshop.root.children.find(node => node.id === 'moving-platform').components.movement;
+        const settings = { ...timing, easing: 'smooth', ...platform.properties };
+        const length = Math.hypot(...settings.offset);
+        assert.equal(length, 20);
+        for (const t of [0, 3, 6, 12, 18, 24, 27]) {
+            const progress = platformProgress(t, length, settings);
+            assert.ok(Math.abs(progress - (.5 - .5 * Math.cos(Math.PI * t / 12))) < 1e-6);
+            assert.equal(platformProgress(t * 2, length * 2, settings), progress);
+        }
+    });
+
+    test('Once holds at the endpoint and Ping Pong honors asymmetric return timing', () => {
+        const once = { ...timing, playback: 'once', startDelay: 1 };
+        assert.equal(platformProgress(.5, 4, once), 0);
+        assert.equal(platformProgress(2, 4, once), .5);
+        assert.equal(platformProgress(100, 4, once), 1);
+        assert.equal(platformProgress(1, 0, timing), 0);
+        const loop = { ...timing, returnDelay: 1, returnDuration: 4 };
+        assert.equal(platformProgress(2.5, 4, loop), 1);
+        assert.equal(platformProgress(5, 4, loop), .5);
+        assert.equal(platformProgress(8, 4, loop), .5);
+    });
+
+    test('both Killbox lifts preserve boarding events, travel times, pauses and return', () => {
+        const lifts = killbox.root.children.filter(node => node.components?.movement?.type === 'MovingPlatform');
+        assert.equal(lifts.length, 2);
+        for (const lift of lifts) {
+            const settings = lift.components.movement.properties;
+            assert.equal(settings.activation, 'event');
+            assert.equal(settings.triggerEntityId, 'player');
+            const sensor = killbox.root.children.find(node => node.id === lift.id + '-sensor');
+            assert.equal(settings.eventName, sensor.components.physics.properties.sensorEnterEventName);
+            const length = Math.hypot(...settings.offset);
+            const at = time => platformProgress(time, length, settings);
+            const up = length / 5;
+            assert.equal(at(.5), 0);
+            assert.equal(at(1 + up / 2), .5);
+            assert.equal(at(2 + up), 1);
+            assert.ok(Math.abs(at(4.25 + up) - .5) < 1e-6);
+            assert.equal(at(5.6 + up), null);
+        }
+    });
+
     for (const fps of [30, 60, 90, 120, 144, 165]) test(`rider stays aligned at peak platform speed at ${fps} FPS`, t => {
         const world = new Box3DWorld();
         t.after(() => world.dispose());

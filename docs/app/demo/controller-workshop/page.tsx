@@ -3,17 +3,19 @@
 import { useState } from 'react';
 import { DebugToggle } from '../components/DebugToggle';
 import prefab from './scene.json';
-import { PrefabEditor } from 'react-three-game/editor';
+import { PrefabEditor, registerComponentEditor } from 'react-three-game/editor';
 import { registerComponent, ShadowCascadeDebugContext, type ShadowCascadeInfo } from 'react-three-game/viewer';
 import { BASE_PATH } from '../../basePath';
 import { Box3DPhysicsComponent } from '../components/box3d/Box3DPhysicsComponent';
 import { Box3DRuntime, ColliderOutlinesContext } from '../components/box3d/Box3DRuntime';
+import { MovingPlatformEditor } from './components/MovingPlatformComponent.editor';
 import { MovingPlatformComponent } from './components/MovingPlatformComponent';
 import { CharacterControllerComponent } from './components/CharacterControllerComponent';
 
 registerComponent(Box3DPhysicsComponent);
 registerComponent(CharacterControllerComponent);
 registerComponent(MovingPlatformComponent);
+registerComponentEditor(MovingPlatformComponent, MovingPlatformEditor);
 
 export default function ControllerWorkshop() {
     const [showOutlines, setShowOutlines] = useState(false);

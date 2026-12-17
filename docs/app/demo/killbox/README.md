@@ -5,7 +5,8 @@
 - `PlayerInteractions.tsx`: aiming, damage, grabbing and throwing.
 - `playerState.ts`: scene-scoped player capability shared with NPCs.
 - `NPCManager.tsx`: NPC movement, animation, damage and ragdolls.
-- `ElevatorMover.tsx` / `OrbMover.tsx`: authored movement before the physics step.
+- Both lifts use Controller Workshop’s `MovingPlatform` with Event activation and Return playback. Each boarding sensor starts one round trip.
+- `OrbMover.tsx` drives the orbs.
 
 Enter Play and click the canvas to capture the pointer. WASD/arrows move, Space jumps, 1–4/wheel select weapons, and left click attacks. The Gravity Gun uses right click to pick up/drop, and left click to throw a held object. Escape releases the pointer.
 

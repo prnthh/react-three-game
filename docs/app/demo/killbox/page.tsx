@@ -4,7 +4,7 @@ import { importPhysicsModel } from "./importPhysicsModel";
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import { PrefabEditorMode, registerComponent, useSceneComponents, type GameObject, type Prefab } from "react-three-game/viewer";
-import { PrefabEditor } from "react-three-game/editor";
+import { PrefabEditor, registerComponentEditor } from "react-three-game/editor";
 import { Box3DPhysicsComponent } from "../components/box3d/Box3DPhysicsComponent";
 import { Box3DRuntime } from "../components/box3d/Box3DRuntime";
 import initialWorld from "../../../public/prefabs/killbox/killbox.json";
@@ -14,7 +14,8 @@ import {
     PlayerControllerComponent,
     PlayerRuntime,
 } from "./components/FirstPersonPlayer";
-import ElevatorMover from "./components/ElevatorMover";
+import { MovingPlatformEditor } from '../controller-workshop/components/MovingPlatformComponent.editor';
+import { MovingPlatformComponent } from "../controller-workshop/components/MovingPlatformComponent";
 import OrbMover from "./components/OrbMover";
 import { NPC_MANAGER_COMPONENT, NPCManagerComponent } from "./components/NPCManager";
 import { BASE_PATH } from "../../basePath";
@@ -82,7 +83,8 @@ function KillboxPlayerRuntime({
 }
 
 registerComponent(Box3DPhysicsComponent);
-registerComponent(ElevatorMover);
+registerComponent(MovingPlatformComponent);
+registerComponentEditor(MovingPlatformComponent, MovingPlatformEditor);
 registerComponent(OrbMover);
 registerComponent(NPCManagerComponent);
 registerComponent(PlayerControllerComponent);

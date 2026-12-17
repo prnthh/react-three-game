@@ -864,18 +864,6 @@
               ]
             }
           },
-          "elevatormover": {
-            "type": "ElevatorMover",
-            "properties": {
-              "contactEventName": "elevator:0c5167cc-b08b-4b54-9dd8-ffc83fec8c57:board",
-              "triggerEntityId": "player",
-              "travelDistance": 26.5,
-              "moveSpeed": 5,
-              "startDelay": 1,
-              "returnDelay": 2,
-              "returnDuration": 2.5
-            }
-          },
           "geometry": {
             "type": "Geometry",
             "properties": {
@@ -907,6 +895,25 @@
               "type": "kinematicPosition",
               "colliders": "cuboid"
             }
+          },
+          "movement": {
+            "type": "MovingPlatform",
+            "properties": {
+              "offset": [
+                0,
+                26.5,
+                0
+              ],
+              "speed": 5,
+              "activation": "event",
+              "playback": "return",
+              "easing": "linear",
+              "eventName": "elevator:0c5167cc-b08b-4b54-9dd8-ffc83fec8c57:board",
+              "triggerEntityId": "player",
+              "startDelay": 1,
+              "returnDelay": 2,
+              "returnDuration": 2.5
+            }
           }
         },
         "children": []
@@ -923,18 +930,6 @@
                 0,
                 -14
               ]
-            }
-          },
-          "elevatormover": {
-            "type": "ElevatorMover",
-            "properties": {
-              "contactEventName": "elevator:5807095a-5f51-4cba-8089-98cf304437fc:board",
-              "triggerEntityId": "player",
-              "travelDistance": 43,
-              "moveSpeed": 5,
-              "startDelay": 1,
-              "returnDelay": 2,
-              "returnDuration": 2.5
             }
           },
           "geometry": {
@@ -959,6 +954,25 @@
             "properties": {
               "type": "kinematicPosition",
               "colliders": "cuboid"
+            }
+          },
+          "movement": {
+            "type": "MovingPlatform",
+            "properties": {
+              "offset": [
+                0,
+                43,
+                0
+              ],
+              "speed": 5,
+              "activation": "event",
+              "playback": "return",
+              "easing": "linear",
+              "eventName": "elevator:5807095a-5f51-4cba-8089-98cf304437fc:board",
+              "triggerEntityId": "player",
+              "startDelay": 1,
+              "returnDelay": 2,
+              "returnDuration": 2.5
             }
           }
         },

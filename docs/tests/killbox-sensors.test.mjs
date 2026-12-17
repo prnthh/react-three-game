@@ -8,11 +8,13 @@ import { Box3DWorld, PLAYER } from '../app/demo/components/box3d/Box3DWorld.ts';
 const prefab = JSON.parse(readFileSync(new URL('../public/prefabs/killbox/killbox.json', import.meta.url)));
 
 test('each lift has its own boarding sensor that detects the kinematic player', t => {
-    const lifts = prefab.root.children.filter(node => node.components?.elevatormover);
-    const eventNames = lifts.map(node => node.components.elevatormover.properties.contactEventName);
+    const lifts = prefab.root.children.filter(node => node.components?.movement?.type === 'MovingPlatform' &&
+        node.components.movement.properties.activation === 'event');
+    assert.equal(lifts.length, 2);
+    const eventNames = lifts.map(node => node.components.movement.properties.eventName);
     assert.equal(new Set(eventNames).size, lifts.length);
     for (const lift of lifts) {
-        const event = lift.components.elevatormover.properties.contactEventName;
+        const event = lift.components.movement.properties.eventName;
         const sensor = prefab.root.children.find(node => node.components?.physics?.properties.sensorEnterEventName === event);
         assert.ok(sensor, 'activation event has an authored sensor');
         assert.equal(sensor.components.physics.type, 'Box3DPhysics');

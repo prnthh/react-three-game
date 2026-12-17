@@ -131,7 +131,9 @@ type PlayerRuntimeProps = Omit<FirstPersonPlayerProps,
 export function PlayerRuntime(props: PlayerRuntimeProps) {
     const players = useSceneComponents(PLAYER_CONTROLLER_COMPONENT);
     const player = players[0]?.value;
-    const spawnPosition = useMemo(() => player?.getPosition(), [player]);
+    const { mode } = useScene();
+    // Read the edited spawn on entry to Play, then keep it stable across HUD updates.
+    const spawnPosition = useMemo(() => mode === PrefabEditorMode.Play ? player?.getPosition() : undefined, [player, mode]);
     if (!player) return null;
     return <FirstPersonPlayer
         {...props}
@@ -230,6 +232,7 @@ const FirstPersonPlayer = forwardRef<FirstPersonPlayerRef, FirstPersonPlayerProp
     const jumpQueuedRef = useRef(false);
     const playerBodyRef = useRef<b3BodyId | null>(null);
     const platformSupport = useMemo(createPlatformSupport, []);
+    const renderPoint = useMemo<Position>(() => [0, 0, 0], []);
     const nextFootstepAudioRef = useRef(0);
     const currentGroundMaterialNameRef = useRef(DEFAULT_FLOOR_MATERIAL_NAME);
 
@@ -491,6 +494,8 @@ const FirstPersonPlayer = forwardRef<FirstPersonPlayerRef, FirstPersonPlayerProp
             currentSimulationPositionRef.current,
             interpolationAlpha,
         );
+        const target = platformSupport.body && runtime.renderTarget(platformSupport.body);
+        if (target) groupPosition.fromArray(platformSupport.project(groupPosition.toArray(renderPoint), target));
         playerGroup.position.copy(groupPosition);
         playerGroup.quaternion.copy(identityQuaternion);
         playerGroup.updateMatrixWorld(true);
